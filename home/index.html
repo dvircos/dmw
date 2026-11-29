@@ -30,6 +30,13 @@
 #screen-shopping .add{white-space:nowrap;border-radius:10px!important}
 .monthday .g{font-size:14px!important;font-weight:700!important}
 .monthday .h{font-size:10px!important}
+
+/* The original family photo is present, softly veiled rather than blurred */
+html,body{background-color:#f8f6f0!important}
+body{background-image:linear-gradient(rgba(255,255,255,.56),rgba(255,253,248,.70)),url("./home-bg.jpg")!important;background-size:cover!important;background-position:center 28%!important;background-attachment:fixed!important;background-repeat:no-repeat!important}
+body:before{display:none!important}
+.dayrow,.panel,.auth{background:rgba(255,255,252,.91)!important;backdrop-filter:blur(1px)!important;-webkit-backdrop-filter:blur(1px)!important}
+.tabs{background:rgba(255,255,252,.96)!important}
 </style></head><body>
 <div id="auth" class="auth"><h1>הבית שלנו</h1><p>כל מה שצריך לזכור, לתכנן ולעשות — במקום אחד.</p><div id="authmsg" class="notice hidden"></div><div class="field"><label>כתובת אימייל</label><input id="email" class="input" type="email" placeholder="name@example.com"></div><div class="field"><label>סיסמה (לפחות 8 תווים)</label><input id="password" class="input" type="password"></div><button id="authbtn" class="formbtn">כניסה</button><button id="authswitch" class="switch">אין לכם חשבון? הרשמה</button></div>
 <div id="setup" class="auth hidden"><h1>מתחילים ביחד</h1><p>יוצרים את הבית המשותף או מצטרפים עם קוד הזמנה.</p><div id="setupmsg" class="notice hidden"></div><div class="field"><label>השם שיופיע בבית</label><input id="displayname" class="input" placeholder="למשל: דביר"></div><button id="createhome" class="formbtn">יצירת הבית שלנו</button><div class="field"><label>קוד הזמנה שקיבלתם</label><input id="invite" class="input" placeholder="קוד הזמנה"></div><button id="joinhome" class="formbtn" style="background:#87967d">הצטרפות לבית קיים</button><button id="signoutsetup" class="switch">יציאה מהחשבון</button></div>

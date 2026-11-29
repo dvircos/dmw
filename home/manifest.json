@@ -1,1 +1,20 @@
-{"name":"הבית שלנו","short_name":"הבית שלנו","lang":"he","dir":"rtl","start_url":"/dmw/home/","scope":"/dmw/home/","display":"standalone","background_color":"#f7f5ef","theme_color":"#f7f5ef"}
+{
+  "name": "הבית שלנו",
+  "short_name": "הבית שלנו",
+  "lang": "he",
+  "dir": "rtl",
+  "start_url": "/dmw/home/?app=home-together",
+  "scope": "/dmw/home/",
+  "display": "standalone",
+  "background_color": "#f7f5ef",
+  "theme_color": "#f7f5ef",
+  "id": "/dmw/home/home-together-app",
+  "icons": [
+    {
+      "src": "./home-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

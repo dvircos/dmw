@@ -188,10 +188,70 @@ body{background-color:#fbf4ed!important}
 .input:focus{border-color:#d8aaa2!important;box-shadow:0 0 0 3px rgba(216,170,162,.14)!important}
 .modal{background:#fffaf6!important}
 .close{background:#f7e9e7!important;color:#9a6d68!important}
+
+/* Four coordinated, low-saturation themes. All colors are tuned as complete palettes. */
+:root{--bg:#f4f0e7;--paper:#fffdf8;--ink:#393d35;--muted:#88877b;--line:#e7e1d5;--green:#74866a;--pale:#eaf0e4;--accent:#74866a;--accent-soft:#eaf0e4;--surface-alt:#f7f3ea;--note-a:#f7edcf;--note-b:#eaf0e4;--note-c:#f4e6e3;--note-d:#e8eef1;--rule:#dce7e9;--marginline:#e8c9c5}
+html[data-theme="linen"]{--bg:#f4f0e7;--paper:#fffdf8;--ink:#393d35;--muted:#88877b;--line:#e7e1d5;--green:#74866a;--pale:#eaf0e4;--accent:#74866a;--accent-soft:#eaf0e4;--surface-alt:#f7f3ea;--note-a:#f7edcf;--note-b:#eaf0e4;--note-c:#f4e6e3;--note-d:#e8eef1;--rule:#dce7e9;--marginline:#e8c9c5}
+html[data-theme="rose"]{--bg:#f7eeeb;--paper:#fffaf7;--ink:#4b3c3b;--muted:#9a817f;--line:#edddda;--green:#a87578;--pale:#f5e5e4;--accent:#a87578;--accent-soft:#f5e5e4;--surface-alt:#fbf2ee;--note-a:#f7e8df;--note-b:#f4e3e8;--note-c:#f8edcf;--note-d:#e9eee5;--rule:#e2e8e7;--marginline:#e8c6c6}
+html[data-theme="coastal"]{--bg:#edf3f2;--paper:#fbfefd;--ink:#354447;--muted:#7e9294;--line:#dce8e7;--green:#668b8d;--pale:#e1eeee;--accent:#668b8d;--accent-soft:#e1eeee;--surface-alt:#f2f7f6;--note-a:#e3f0ed;--note-b:#e8eef7;--note-c:#f6ece1;--note-d:#eaf1e5;--rule:#d5e6e8;--marginline:#e8d3d1}
+html[data-theme="lavender"]{--bg:#f2eff5;--paper:#fffdfd;--ink:#443d4b;--muted:#92869a;--line:#e6deea;--green:#897795;--pale:#eee7f2;--accent:#897795;--accent-soft:#eee7f2;--surface-alt:#f8f4f8;--note-a:#f2e8ef;--note-b:#ece8f5;--note-c:#f8efd9;--note-d:#e9f0e8;--rule:#e0e5eb;--marginline:#e9d2d8}
+html[data-theme]{background:var(--bg)!important}
+html[data-theme] body{background:var(--bg)!important;background-image:none!important;color:var(--ink)!important}
+html[data-theme] .brand,html[data-theme] .sectiontitle,html[data-theme] .weekhead h2{color:var(--ink)!important}
+html[data-theme] .sub,html[data-theme] .muted,html[data-theme] .sectiondesc,html[data-theme] .dayrowheb{color:var(--muted)!important}
+html[data-theme] .dayrow,html[data-theme] .panel,html[data-theme] .auth,html[data-theme] .modal{background:var(--paper)!important;border-color:var(--line)!important;color:var(--ink)!important;box-shadow:0 6px 18px rgba(70,55,50,.055)!important}
+html[data-theme] #screen-week .dayrow:nth-child(n){background:var(--paper)!important;border-color:var(--line)!important}
+html[data-theme] #screen-week .dayrow.today{background:var(--accent-soft)!important;border:1.5px solid var(--accent)!important}
+html[data-theme] .add,html[data-theme] .formbtn{background:var(--accent)!important;color:#fff!important;box-shadow:0 3px 9px rgba(70,55,50,.10)!important}
+html[data-theme] .plain,html[data-theme] .switch{color:var(--accent)!important}
+html[data-theme] .input{background:#fff!important;border-color:var(--line)!important;color:var(--ink)!important}
+html[data-theme] .input:focus{border-color:var(--accent)!important;box-shadow:0 0 0 3px var(--accent-soft)!important}
+html[data-theme] .tabs{background:var(--paper)!important;border-color:var(--line)!important;box-shadow:0 -4px 16px rgba(70,55,50,.05)!important}
+html[data-theme] .tab{color:var(--muted)!important}
+html[data-theme] .tab.active{background:var(--accent-soft)!important;color:var(--accent)!important}
+html[data-theme] .fab{background:var(--accent)!important}
+html[data-theme] .pill,html[data-theme] .notice{background:var(--accent-soft)!important;color:var(--accent)!important}
+html[data-theme] .close{background:var(--accent-soft)!important;color:var(--accent)!important}
+html[data-theme] #screen-shopping .panel{background:transparent!important;border:0!important;box-shadow:none!important}
+html[data-theme] #screen-shopping>.panel>.row{background:var(--paper)!important;border-color:var(--line)!important}
+html[data-theme] #screen-shopping>.panel>#shoppinglist{background-color:var(--paper)!important;background-image:repeating-linear-gradient(to bottom,var(--paper) 0,var(--paper) 47px,var(--rule) 48px,var(--paper) 49px)!important;border-color:var(--line)!important}
+html[data-theme] #screen-shopping>.panel>#shoppinglist:before{background:var(--marginline)!important}
+html[data-theme] #shoppinglist .itemtitle{color:var(--ink)!important}
+html[data-theme] #shoppinglist .check{border-color:var(--accent)!important}
+html[data-theme] #shoppinglist .check.done{background:var(--accent)!important;border-color:var(--accent)!important}
+html[data-theme] #screen-tasks .panel{background:transparent!important;border:0!important;box-shadow:none!important}
+html[data-theme] #screen-tasks .row{background:var(--paper)!important;border-color:var(--line)!important}
+html[data-theme] #tasklist .tasknote{background:var(--note-a)!important;border:1px solid rgba(110,90,80,.10)!important}
+html[data-theme] #tasklist .tasknote:nth-child(4n+2){background:var(--note-b)!important}
+html[data-theme] #tasklist .tasknote:nth-child(4n+3){background:var(--note-c)!important}
+html[data-theme] #tasklist .tasknote:nth-child(4n){background:var(--note-d)!important}
+html[data-theme] #tasklist .tasknote .itemtitle{color:var(--ink)!important}
+html[data-theme] #screen-reminders .panel{background:transparent!important;border:0!important;box-shadow:none!important}
+html[data-theme] #screen-reminders .row{background:var(--paper)!important;border-color:var(--line)!important}
+html[data-theme] #reminderlist .item{background:var(--surface-alt)!important;border-color:var(--line)!important;border-right-color:var(--accent)!important}
+html[data-theme] #reminderlist .item:nth-child(even),html[data-theme] #reminderlist .item:nth-child(3n){background:var(--paper)!important;border-right-color:var(--accent)!important}
+html[data-theme] .dayevent{background:var(--event-bg,var(--accent-soft))!important}
+.theme-trigger{border:1px solid var(--line);background:var(--paper);color:var(--accent);border-radius:999px;padding:8px 12px;font-size:12px;font-weight:700;display:flex;align-items:center;gap:6px}
+.theme-back{position:fixed;inset:0;z-index:60;background:rgba(45,40,38,.36);display:none;align-items:flex-end;justify-content:center;padding:12px}
+.theme-back.open{display:flex}
+.theme-sheet{width:100%;max-width:560px;max-height:85dvh;overflow:auto;background:var(--paper);border:1px solid var(--line);border-radius:26px;padding:20px;color:var(--ink);box-shadow:0 18px 50px rgba(50,40,35,.18)}
+.theme-sheet-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:5px}
+.theme-sheet h3{margin:0;font-size:21px}
+.theme-sheet p{margin:4px 0 16px;color:var(--muted);font-size:13px}
+.theme-options{display:grid;grid-template-columns:1fr 1fr;gap:11px}
+.theme-option{border:1.5px solid var(--line);background:var(--surface-alt);border-radius:17px;padding:10px;text-align:right;color:var(--ink);min-width:0}
+.theme-option.selected{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.theme-swatches{height:54px;border-radius:11px;display:flex;overflow:hidden;margin-bottom:9px}
+.theme-swatches i{display:block;flex:1}
+.theme-option strong{display:block;font-size:14px}
+.theme-option small{display:block;color:var(--muted);font-size:11px;margin-top:2px}
+.theme-option .selected-mark{display:none;color:var(--accent);font-size:11px;font-weight:700;margin-top:5px}
+.theme-option.selected .selected-mark{display:block}
+@media(min-width:560px){.theme-back{align-items:center}.theme-sheet{border-radius:26px}}
 </style></head><body>
 <div id="auth" class="auth"><h1>הבית שלנו</h1><p>כל מה שצריך לזכור, לתכנן ולעשות — במקום אחד.</p><div id="authmsg" class="notice hidden"></div><div class="field"><label>כתובת אימייל</label><input id="email" class="input" type="email" placeholder="name@example.com"></div><div class="field"><label>סיסמה (לפחות 8 תווים)</label><input id="password" class="input" type="password"></div><button id="authbtn" class="formbtn">כניסה</button><button id="authswitch" class="switch">אין לכם חשבון? הרשמה</button></div>
 <div id="setup" class="auth hidden"><h1>מתחילים ביחד</h1><p>יוצרים את הבית המשותף או מצטרפים עם קוד הזמנה.</p><div id="setupmsg" class="notice hidden"></div><div class="field"><label>השם שיופיע בבית</label><input id="displayname" class="input" placeholder="למשל: דביר"></div><button id="createhome" class="formbtn">יצירת הבית שלנו</button><div class="field"><label>קוד הזמנה שקיבלתם</label><input id="invite" class="input" placeholder="קוד הזמנה"></div><button id="joinhome" class="formbtn" style="background:#87967d">הצטרפות לבית קיים</button><button id="signoutsetup" class="switch">יציאה מהחשבון</button></div>
-<div id="app" class="hidden"><header class="top"><div><div class="brand">הבית שלנו</div><div id="todayline" class="sub"></div></div></header><main>
+<div id="app" class="hidden"><header class="top"><div><div class="brand">הבית שלנו</div><div id="todayline" class="sub"></div></div><button id="themeopen" class="theme-trigger" type="button"><span>✿</span> ערכת נושא</button></header><main>
 <section id="screen-week" class="screen active"><div class="weekhead"><h2>אז מה יש לנו השבוע?</h2><button id="monthtoggle" class="plain">תצוגת חודש ▾</button></div><div id="weekstrip" class="weekstrip"></div><div id="daylist" class="daylist"></div>
 <div id="monthwrap" class="panel hidden"><div class="panelhead"><div class="monthnav"><button id="prevmonth" class="plain">›</button><strong id="monthlabel"></strong><button id="nextmonth" class="plain">‹</button></div><button id="thismonth" class="plain small">היום</button></div><div id="monthgrid" class="monthgrid"></div></div>
 <div class="panel"><div class="panelhead"><div><h3>הוספה ללוח</h3><div class="small muted">בחר יום ברשימה כדי להוסיף אליו אירוע</div></div><button id="addevent" class="add">+ הוספה</button></div></div>
@@ -199,7 +259,12 @@ body{background-color:#fbf4ed!important}
 <section id="screen-shopping" class="screen"><h2 class="sectiontitle">רשימת קניות</h2><div class="sectiondesc">כל מה שחסר בבית. שניכם רואים את אותה הרשימה.</div><div class="panel"><div class="row"><input id="shoppingname" class="input" placeholder="מה חסר בבית?"><button id="addshopping" class="add">הוספה</button></div><div id="shoppinglist"></div><div class="small muted" style="margin-top:10px;text-align:center">רשימה משותפת למטבח 🧺</div></div></section>
 <section id="screen-reminders" class="screen"><h2 class="sectiontitle">דברים לזכור</h2><div class="sectiondesc">דברים קטנים שלא רוצים שיישכחו.</div><div class="panel"><div class="row"><input id="remindername" class="input" placeholder="מה חשוב לזכור?"><button id="addreminder" class="add">הוספה</button></div><div id="reminderlist"></div><div class="small muted" style="margin-top:10px;text-align:center">דברים קטנים שכדאי לזכור</div></div></section>
 <section id="screen-tasks" class="screen"><h2 class="sectiontitle">משימות הבית</h2><div class="sectiondesc">מה כדאי להספיק השבוע, בלי להעמיס.</div><div class="panel"><div class="row"><input id="taskname" class="input" placeholder="משימה חדשה..."><button id="addtask" class="add">הוספה</button></div><div id="tasklist"></div><div class="small muted" style="margin-top:12px;text-align:center">לאט לאט, פתק אחד בכל פעם 🌿</div></div></section></main></div>
-<nav id="tabs" class="tabs hidden"><div class="tabsin"><button class="tab active" data-screen="week"><span>▦</span>השבוע</button><button class="tab" data-screen="shopping"><span>🛒</span>קניות</button><button class="tab" data-screen="reminders"><span>✦</span>לזכור</button><button class="tab" data-screen="tasks"><span>✓</span>משימות</button></div></nav><button id="fab" class="fab hidden">+</button>
+<div id="themeback" class="theme-back" role="dialog" aria-modal="true" aria-labelledby="themetitle"><div class="theme-sheet"><div class="theme-sheet-head"><h3 id="themetitle">איך נעים לכם בבית?</h3><button id="themeclose" class="close" type="button" aria-label="סגירה">×</button></div><p>בחרו את האווירה שמתאימה לכם. אפשר להחליף בכל רגע.</p><div class="theme-options">
+<button class="theme-option" data-theme-choice="linen" type="button"><div class="theme-swatches"><i style="background:#f4f0e7"></i><i style="background:#fffdf8"></i><i style="background:#eaf0e4"></i><i style="background:#74866a"></i></div><strong>פשתן ומרווה</strong><small>טבעי, חמים ונקי</small><span class="selected-mark">✓ נבחר</span></button>
+<button class="theme-option" data-theme-choice="rose" type="button"><div class="theme-swatches"><i style="background:#f7eeeb"></i><i style="background:#fffaf7"></i><i style="background:#f4e3e8"></i><i style="background:#a87578"></i></div><strong>ורוד ואבן</strong><small>רך, ביתי ומואר</small><span class="selected-mark">✓ נבחר</span></button>
+<button class="theme-option" data-theme-choice="coastal" type="button"><div class="theme-swatches"><i style="background:#edf3f2"></i><i style="background:#fbfefd"></i><i style="background:#e3f0ed"></i><i style="background:#668b8d"></i></div><strong>חוף שקט</strong><small>רענן, אוורירי ושלו</small><span class="selected-mark">✓ נבחר</span></button>
+<button class="theme-option" data-theme-choice="lavender" type="button"><div class="theme-swatches"><i style="background:#f2eff5"></i><i style="background:#fffdfd"></i><i style="background:#ece8f5"></i><i style="background:#897795"></i></div><strong>לבנדר ושיבולת</strong><small>עדין, אלגנטי ומפנק</small><span class="selected-mark">✓ נבחר</span></button>
+</div></div></div><nav id="tabs" class="tabs hidden"><div class="tabsin"><button class="tab active" data-screen="week"><span>▦</span>השבוע</button><button class="tab" data-screen="shopping"><span>🛒</span>קניות</button><button class="tab" data-screen="reminders"><span>✦</span>לזכור</button><button class="tab" data-screen="tasks"><span>✓</span>משימות</button></div></nav><button id="fab" class="fab hidden">+</button>
 <div id="modalback" class="modalback"><div class="modal"><div class="modalhead"><h3 id="entryheading">הוספה ללוח</h3><button id="closemodal" class="close">×</button></div><div class="field"><label>מה מתכננים?</label><input id="entrytitle" class="input" placeholder="כותרת"></div><div class="field"><label>תאריך</label><input id="entrydate" class="input" type="date"></div><div class="field"><label>שעה (לא חובה)</label><input id="entrytime" class="input" type="time"></div><div class="field"><label>הערה</label><input id="entrydetails" class="input" placeholder="פרטים נוספים"></div><div class="field"><label>צבע האירוע</label><div class="colorpick"><select id="entrycolor" class="input"><option value="#edf2e9">ירוק מרווה</option><option value="#e8eefb">כחול עדין</option><option value="#f9e8e4">ורוד אפרסק</option><option value="#f8efd9">צהוב חמאה</option><option value="#eee8f7">סגול לבנדר</option><option value="#e5f1ef">טורקיז</option><option value="#f0ece5">אפור חם</option></select></div></div><div class="field"><label>סוג</label><select id="entrytype" class="input"><option value="event">אירוע / תכנית</option><option value="task">משימה</option></select></div><button id="saveentry" class="formbtn">שמירה</button><button id="deleteentry" class="switch hidden" style="color:#b45d50">מחיקת האירוע</button></div></div><div id="taskmodalback" class="modalback"><div class="modal"><div class="modalhead"><h3 id="taskmodalheading">עריכת פתק</h3><button id="taskmodalclose" class="close">×</button></div><div class="field"><label>מה צריך לעשות?</label><input id="tasktitleedit" class="input" placeholder="תוכן הפתק"></div><div class="field"><label>תאריך יעד (לא חובה)</label><input id="taskdateedit" class="input" type="date"></div><div class="field"><label>צבע הפתק</label><select id="taskcoloredit" class="input"><option value="#fff6d9">צהוב חמאה</option><option value="#f0f6e9">ירוק מרווה</option><option value="#fff0e9">אפרסק עדין</option><option value="#eaf1f8">תכלת</option><option value="#f1ebf7">לבנדר</option><option value="#f3eee6">בז׳</option></select></div><button id="tasksave" class="formbtn">שמירת שינויים</button><button id="taskcancel" class="switch">ביטול</button></div></div><div id="toast" class="toast"></div>
 <script type="module">
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.57.0';
@@ -230,7 +295,25 @@ let editingTaskId=null;
 function editTask(id){const x=tasks.find(t=>String(t.id)===String(id));if(!x)return;editingTaskId=x.id;$('taskmodalheading').textContent='עריכת פתק';$('tasktitleedit').value=x.title||'';$('taskdateedit').value=x.due_date||'';$('taskcoloredit').value=x.color||'#fff6d9';$('taskmodalback').classList.add('show')}
 function closeTaskModal(){$('taskmodalback').classList.remove('show');editingTaskId=null}
 async function saveTaskEdit(){if(!editingTaskId)return;const title=$('tasktitleedit').value.trim();if(!title){toast('צריך לכתוב את המשימה');return}const r=await sb.from('house_tasks').update({title,due_date:$('taskdateedit').value||null,color:$('taskcoloredit').value}).eq('id',editingTaskId);if(r.error){toast(r.error.message);return}closeTaskModal();await load();render();toast('הפתק עודכן')}
-function render(){if(screen==='week'){renderWeek();renderMonth()}if(screen==='shopping')renderShopping();if(screen==='reminders')renderReminders();if(screen==='tasks')renderTasks()}
+
+const THEME_KEY='home-together-theme-v1';
+const THEME_NAMES={linen:'פשתן ומרווה',rose:'ורוד ואבן',coastal:'חוף שקט',lavender:'לבנדר ושיבולת'};
+function applyTheme(name){
+ const valid=Object.prototype.hasOwnProperty.call(THEME_NAMES,name)?name:'linen';
+ document.documentElement.setAttribute('data-theme',valid);
+ try{localStorage.setItem(THEME_KEY,valid)}catch(e){}
+ document.querySelectorAll('[data-theme-choice]').forEach(b=>b.classList.toggle('selected',b.dataset.themeChoice===valid));
+ const meta=document.querySelector('meta[name="theme-color"]');if(meta)meta.content=({linen:'#f4f0e7',rose:'#f7eeeb',coastal:'#edf3f2',lavender:'#f2eff5'})[valid];
+}
+function initThemes(){
+ let saved='linen';try{saved=localStorage.getItem(THEME_KEY)||'linen'}catch(e){}
+ applyTheme(saved);
+ $('themeopen').onclick=()=>$('themeback').classList.add('open');
+ $('themeclose').onclick=()=>$('themeback').classList.remove('open');
+ $('themeback').addEventListener('click',e=>{if(e.target===$('themeback'))$('themeback').classList.remove('open')});
+ document.querySelectorAll('[data-theme-choice]').forEach(b=>b.onclick=()=>applyTheme(b.dataset.themeChoice));
+}
+\nfunction render(){if(screen==='week'){renderWeek();renderMonth()}if(screen==='shopping')renderShopping();if(screen==='reminders')renderReminders();if(screen==='tasks')renderTasks()}
 async function toggle(table,id,col){let arr=table==='house_tasks'?tasks:table==='shopping_items'?shopping:reminders,x=arr.find(a=>a.id===id);await sb.from(table).update({[col]:!x[col]}).eq('id',id);await load();render()}
 async function del(table,id){if(!confirm('למחוק את הפריט?'))return;await sb.from(table).delete().eq('id',id);await load();render()}
 async function addQuick(table,input,col){let val=$(input).value.trim();if(!val)return;let r=await sb.from(table).insert({household_id:home,[col]:val,...(table==='house_tasks'?{due_date:key(selected)}:{})});if(r.error){toast(r.error.message);return}$(input).value='';await load();render()}
@@ -241,6 +324,6 @@ $('authbtn').onclick=auth;$('authswitch').onclick=()=>{mode=mode==='login'?'sign
 $('createhome').onclick=createHome;$('joinhome').onclick=joinHome;$('signoutsetup').onclick=()=>sb.auth.signOut();document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>switchScreen(b.dataset.screen));
 $('monthtoggle').onclick=()=>{monthOpen=!monthOpen;renderMonth()};$('prevmonth').onclick=()=>{month=new Date(month.getFullYear(),month.getMonth()-1,1);renderMonth()};$('nextmonth').onclick=()=>{month=new Date(month.getFullYear(),month.getMonth()+1,1);renderMonth()};$('thismonth').onclick=()=>{selected=new Date();month=new Date(selected.getFullYear(),selected.getMonth(),1);render()};
 $('addevent').onclick=openModal;$('fab').onclick=openModal;$('closemodal').onclick=()=>$('modalback').classList.remove('show');$('saveentry').onclick=saveEntry;$('deleteentry').onclick=async()=>{if(!editingEventId||!confirm('למחוק את האירוע?'))return;let r=await sb.from('calendar_items').delete().eq('id',editingEventId);if(r.error){toast(r.error.message);return}$('modalback').classList.remove('show');editingEventId=null;await load();render();toast('האירוע נמחק')};$('addshopping').onclick=()=>addQuick('shopping_items','shoppingname','name');$('addreminder').onclick=()=>addQuick('reminders','remindername','title');$('addtask').onclick=()=>addQuick('house_tasks','taskname','title');$('taskmodalclose').onclick=closeTaskModal;$('taskcancel').onclick=closeTaskModal;$('tasksave').onclick=saveTaskEdit;
-sb.auth.onAuthStateChange((_e,s)=>{user=s?.user||null;if(user)setTimeout(()=>afterAuth(),0);else{home=null;show('auth')}});let session=await sb.auth.getSession();if(session.data.session){user=session.data.session.user;await afterAuth()}else show('auth');
+initThemes();\nsb.auth.onAuthStateChange((_e,s)=>{user=s?.user||null;if(user)setTimeout(()=>afterAuth(),0);else{home=null;show('auth')}});let session=await sb.auth.getSession();if(session.data.session){user=session.data.session.user;await afterAuth()}else show('auth');
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{});
 </script></body></html>

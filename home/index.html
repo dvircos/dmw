@@ -54,6 +54,50 @@ body{background-color:#f7f5ef!important;background-image:linear-gradient(rgba(25
 .dayrowdate{font-size:21px!important;font-weight:800!important;line-height:1.3}
 .dayrowheb{font-size:13px!important;margin-top:4px!important;color:#858a7f!important}
 @media(max-width:390px){#tasklist{gap:9px!important}#tasklist .item{min-height:104px!important;padding:16px 9px 10px!important}}
+
+/* Family photo background: visible, warm and readable */
+html,body{min-height:100%;background:#f7f5ef!important}
+body{background-image:linear-gradient(rgba(255,255,255,.48),rgba(255,253,248,.56)),url("./home-bg.jpg")!important;background-size:cover!important;background-position:62% center!important;background-attachment:fixed!important;background-repeat:no-repeat!important}
+#app{background:transparent!important}
+.top{background:transparent!important}
+/* Shopping list: separate input area and a properly ruled notebook page */
+#screen-shopping .panel{padding:13px!important;background:transparent!important;border:0!important;box-shadow:none!important}
+#screen-shopping .row{background:#fffefa;border:1px solid #e9e5dc;border-radius:15px;padding:9px;gap:8px;box-shadow:0 3px 12px #514b3c0b}
+#screen-shopping .row .input{background:#fff;border:0;box-shadow:none}
+#screen-shopping .row .add{min-width:94px}
+#shoppinglist{position:relative;isolation:isolate;overflow:hidden;margin-top:14px;padding:7px 12px 10px 12px;min-height:112px;border:1px solid #e6e0d3;border-radius:5px 15px 12px 5px;background:#fffefa;box-shadow:0 4px 14px #514b3c0c}
+#shoppinglist:before{content:"";position:absolute;z-index:-1;inset:0;background:repeating-linear-gradient(to bottom,#fffefa 0,#fffefa 49px,#dce8ed 50px,#fffefa 51px);pointer-events:none}
+#shoppinglist:after{content:"";position:absolute;z-index:-1;top:0;bottom:0;right:39px;width:1px;background:#e9c9c5;pointer-events:none}
+#shoppinglist .item{display:flex!important;align-items:center!important;gap:12px!important;min-height:50px!important;height:50px!important;margin:0!important;padding:0 4px!important;border:0!important;background:transparent!important;box-shadow:none!important}
+#shoppinglist .itembody{display:flex;align-items:center;min-height:50px}
+#shoppinglist .itemtitle{font-size:16px;font-weight:600;color:#3c443d;line-height:1.35}
+#shoppinglist .check{width:23px;height:23px;flex:0 0 23px;border-radius:5px;background:#fff;border:1.5px solid #bdc8bb}
+#shoppinglist .check.done{background:#82977a;border-color:#82977a}
+#shoppinglist .plain{font-size:19px;color:#a0a397;padding:6px}
+#shoppinglist .empty{padding:20px 5px;background:#fffefa}
+/* Tasks: cheerful pinned notes, not generic rows */
+#screen-tasks .panel{background:transparent;border:0;box-shadow:none;padding:12px 0}
+#screen-tasks .row{background:#fffefa;border:1px solid #eee8dc;border-radius:14px;padding:9px;box-shadow:0 3px 12px #514b3c0b}
+#tasklist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:12px 2px}
+#tasklist .item{position:relative;display:flex;align-items:flex-start;min-height:112px;padding:20px 12px 13px;background:#fff6d9;border:1px solid #eee2bd;border-radius:4px 12px 5px 10px;box-shadow:0 4px 10px #514b3c12;transform:rotate(-.5deg)}
+#tasklist .item:nth-child(3n+2){background:#f0f6e9;border-color:#dce8d1;transform:rotate(.45deg)}
+#tasklist .item:nth-child(3n){background:#fff0e9;border-color:#f0ddd2;transform:rotate(-.2deg)}
+#tasklist .item:before{content:"";position:absolute;top:-5px;left:calc(50% - 18px);width:36px;height:12px;background:#e7d9b7;border-radius:2px;opacity:.85;transform:rotate(-3deg)}
+#tasklist .itembody{padding-top:3px}
+#tasklist .itemtitle{font-weight:650;line-height:1.45}
+#tasklist .check{margin-top:4px;background:#fff9}
+#tasklist .plain{position:absolute;left:3px;bottom:2px}
+/* Reminders: narrow paper slips with a colored edge */
+#screen-reminders .panel{background:transparent;border:0;box-shadow:none;padding:12px 0}
+#screen-reminders .row{background:#fffefa;border:1px solid #eee8dc;border-radius:14px;padding:9px;box-shadow:0 3px 12px #514b3c0b}
+#reminderlist{display:flex;flex-direction:column;gap:9px;padding:10px 2px}
+#reminderlist .item{background:#fffefa;border:1px solid #eee9df;border-right:5px solid #c5a58f;border-radius:4px 12px 12px 4px;padding:12px 10px;box-shadow:0 2px 8px #514b3c09}
+#reminderlist .item:nth-child(3n+2){border-right-color:#a8b99b}
+#reminderlist .item:nth-child(3n){border-right-color:#d9b7b1}
+#reminderlist .itemtitle{font-weight:600}
+#screen-week .dayrow{background:rgba(255,255,252,.92);border:1px solid #e9e5dc;box-shadow:0 3px 12px #514b3c0b}
+#screen-week .dayrow.today{background:rgba(249,252,245,.95);border-color:#cbd9c2}
+@media(max-width:390px){#tasklist{gap:8px}#tasklist .item{min-height:102px;padding:18px 9px 12px}}
 </style></head><body>
 <div id="auth" class="auth"><h1>הבית שלנו</h1><p>כל מה שצריך לזכור, לתכנן ולעשות — במקום אחד.</p><div id="authmsg" class="notice hidden"></div><div class="field"><label>כתובת אימייל</label><input id="email" class="input" type="email" placeholder="name@example.com"></div><div class="field"><label>סיסמה (לפחות 8 תווים)</label><input id="password" class="input" type="password"></div><button id="authbtn" class="formbtn">כניסה</button><button id="authswitch" class="switch">אין לכם חשבון? הרשמה</button></div>
 <div id="setup" class="auth hidden"><h1>מתחילים ביחד</h1><p>יוצרים את הבית המשותף או מצטרפים עם קוד הזמנה.</p><div id="setupmsg" class="notice hidden"></div><div class="field"><label>השם שיופיע בבית</label><input id="displayname" class="input" placeholder="למשל: דביר"></div><button id="createhome" class="formbtn">יצירת הבית שלנו</button><div class="field"><label>קוד הזמנה שקיבלתם</label><input id="invite" class="input" placeholder="קוד הזמנה"></div><button id="joinhome" class="formbtn" style="background:#87967d">הצטרפות לבית קיים</button><button id="signoutsetup" class="switch">יציאה מהחשבון</button></div>

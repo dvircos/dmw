@@ -2,8 +2,8 @@
   "name": "מרדכי ווינרים - ליגת האומות",
   "short_name": "מרדכי ווינרים",
   "description": "לוח הימורים וירטואלי לליגת האומות",
-  "start_url": "./",
-  "scope": "./",
+  "start_url": "/dmw/",
+  "scope": "/dmw/",
   "display": "standalone",
   "dir": "rtl",
   "lang": "he",
@@ -16,5 +16,6 @@
       "type": "image/svg+xml",
       "purpose": "any maskable"
     }
-  ]
+  ],
+  "id": "/dmw/winner-leagues-app"
 }

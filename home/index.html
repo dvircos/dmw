@@ -283,6 +283,12 @@ html[data-theme] .dayevent{background:var(--event-bg,var(--accent-soft))!importa
 #screen-meals .input,#screen-cleaning .input,#screen-pantry .input{min-width:0}
 .week-range{font-size:12px;color:var(--muted);text-align:center}
 @media(max-width:380px){.homegrid{gap:7px}.homecard{padding:11px}.mealrow{grid-template-columns:45px 1fr auto}}
+
+/* Keep all six navigation tabs visible together, including the weekly home view */
+.tabs{overflow:hidden!important;padding-left:5px!important;padding-right:5px!important}
+.tabsin{display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:2px!important;min-width:0!important;width:100%!important;max-width:680px!important;padding:4px 0!important}
+.tab{flex:initial!important;min-width:0!important;width:100%!important;padding:7px 1px!important;font-size:10px!important;white-space:nowrap!important}
+.tab span{font-size:17px!important;margin-bottom:2px!important}
 </style></head><body>
 <div id="auth" class="auth"><h1>הבית שלנו</h1><p>כל מה שצריך לזכור, לתכנן ולעשות — במקום אחד.</p><div id="authmsg" class="notice hidden"></div><div class="field"><label>כתובת אימייל</label><input id="email" class="input" type="email" placeholder="name@example.com"></div><div class="field"><label>סיסמה (לפחות 8 תווים)</label><input id="password" class="input" type="password"></div><button id="authbtn" class="formbtn">כניסה</button><button id="authswitch" class="switch">אין לכם חשבון? הרשמה</button></div>
 <div id="setup" class="auth hidden"><h1>מתחילים ביחד</h1><p>יוצרים את הבית המשותף או מצטרפים עם קוד הזמנה.</p><div id="setupmsg" class="notice hidden"></div><div class="field"><label>השם שיופיע בבית</label><input id="displayname" class="input" placeholder="למשל: דביר"></div><button id="createhome" class="formbtn">יצירת הבית שלנו</button><div class="field"><label>קוד הזמנה שקיבלתם</label><input id="invite" class="input" placeholder="קוד הזמנה"></div><button id="joinhome" class="formbtn" style="background:#87967d">הצטרפות לבית קיים</button><button id="signoutsetup" class="switch">יציאה מהחשבון</button></div>

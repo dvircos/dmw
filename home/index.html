@@ -50,5 +50,5 @@ $('createhome').onclick=createHome;$('joinhome').onclick=joinHome;$('signoutsetu
 $('monthtoggle').onclick=()=>{monthOpen=!monthOpen;renderMonth()};$('prevmonth').onclick=()=>{month=new Date(month.getFullYear(),month.getMonth()-1,1);renderMonth()};$('nextmonth').onclick=()=>{month=new Date(month.getFullYear(),month.getMonth()+1,1);renderMonth()};$('thismonth').onclick=()=>{selected=new Date();month=new Date(selected.getFullYear(),selected.getMonth(),1);render()};
 $('addevent').onclick=openModal;$('fab').onclick=openModal;$('closemodal').onclick=()=>$('modalback').classList.remove('show');$('saveentry').onclick=saveEntry;$('addshopping').onclick=()=>addQuick('shopping_items','shoppingname','name');$('addreminder').onclick=()=>addQuick('reminders','remindername','title');$('addtask').onclick=()=>addQuick('house_tasks','taskname','title');
 sb.auth.onAuthStateChange((_e,s)=>{user=s?.user||null;if(user)setTimeout(()=>afterAuth(),0);else{home=null;show('auth')}});let session=await sb.auth.getSession();if(session.data.session){user=session.data.session.user;await afterAuth()}else show('auth');
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{});
 </script></body></html>

@@ -313,7 +313,8 @@ function initThemes(){
  $('themeback').addEventListener('click',e=>{if(e.target===$('themeback'))$('themeback').classList.remove('open')});
  document.querySelectorAll('[data-theme-choice]').forEach(b=>b.onclick=()=>applyTheme(b.dataset.themeChoice));
 }
-\nfunction render(){if(screen==='week'){renderWeek();renderMonth()}if(screen==='shopping')renderShopping();if(screen==='reminders')renderReminders();if(screen==='tasks')renderTasks()}
+
+function render(){if(screen==='week'){renderWeek();renderMonth()}if(screen==='shopping')renderShopping();if(screen==='reminders')renderReminders();if(screen==='tasks')renderTasks()}
 async function toggle(table,id,col){let arr=table==='house_tasks'?tasks:table==='shopping_items'?shopping:reminders,x=arr.find(a=>a.id===id);await sb.from(table).update({[col]:!x[col]}).eq('id',id);await load();render()}
 async function del(table,id){if(!confirm('למחוק את הפריט?'))return;await sb.from(table).delete().eq('id',id);await load();render()}
 async function addQuick(table,input,col){let val=$(input).value.trim();if(!val)return;let r=await sb.from(table).insert({household_id:home,[col]:val,...(table==='house_tasks'?{due_date:key(selected)}:{})});if(r.error){toast(r.error.message);return}$(input).value='';await load();render()}
@@ -324,6 +325,7 @@ $('authbtn').onclick=auth;$('authswitch').onclick=()=>{mode=mode==='login'?'sign
 $('createhome').onclick=createHome;$('joinhome').onclick=joinHome;$('signoutsetup').onclick=()=>sb.auth.signOut();document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>switchScreen(b.dataset.screen));
 $('monthtoggle').onclick=()=>{monthOpen=!monthOpen;renderMonth()};$('prevmonth').onclick=()=>{month=new Date(month.getFullYear(),month.getMonth()-1,1);renderMonth()};$('nextmonth').onclick=()=>{month=new Date(month.getFullYear(),month.getMonth()+1,1);renderMonth()};$('thismonth').onclick=()=>{selected=new Date();month=new Date(selected.getFullYear(),selected.getMonth(),1);render()};
 $('addevent').onclick=openModal;$('fab').onclick=openModal;$('closemodal').onclick=()=>$('modalback').classList.remove('show');$('saveentry').onclick=saveEntry;$('deleteentry').onclick=async()=>{if(!editingEventId||!confirm('למחוק את האירוע?'))return;let r=await sb.from('calendar_items').delete().eq('id',editingEventId);if(r.error){toast(r.error.message);return}$('modalback').classList.remove('show');editingEventId=null;await load();render();toast('האירוע נמחק')};$('addshopping').onclick=()=>addQuick('shopping_items','shoppingname','name');$('addreminder').onclick=()=>addQuick('reminders','remindername','title');$('addtask').onclick=()=>addQuick('house_tasks','taskname','title');$('taskmodalclose').onclick=closeTaskModal;$('taskcancel').onclick=closeTaskModal;$('tasksave').onclick=saveTaskEdit;
-initThemes();\nsb.auth.onAuthStateChange((_e,s)=>{user=s?.user||null;if(user)setTimeout(()=>afterAuth(),0);else{home=null;show('auth')}});let session=await sb.auth.getSession();if(session.data.session){user=session.data.session.user;await afterAuth()}else show('auth');
+initThemes();
+sb.auth.onAuthStateChange((_e,s)=>{user=s?.user||null;if(user)setTimeout(()=>afterAuth(),0);else{home=null;show('auth')}});let session=await sb.auth.getSession();if(session.data.session){user=session.data.session.user;await afterAuth()}else show('auth');
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{});
 </script></body></html>

@@ -2,8 +2,8 @@
   "name": "DMW",
   "short_name": "DMW",
   "description": "DMW — מהמר מהמר מהמר",
-  "start_url": "./",
-  "scope": "./",
+  "start_url": "/dmw/",
+  "scope": "/dmw/",
   "display": "standalone",
   "dir": "rtl",
   "lang": "he",
@@ -22,5 +22,6 @@
       "type": "image/png",
       "purpose": "any maskable"
     }
-  ]
+  ],
+  "id": "/dmw/sports-betting-app"
 }

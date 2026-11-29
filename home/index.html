@@ -98,6 +98,27 @@ body{background-image:linear-gradient(rgba(255,255,255,.48),rgba(255,253,248,.56
 #screen-week .dayrow{background:rgba(255,255,252,.92);border:1px solid #e9e5dc;box-shadow:0 3px 12px #514b3c0b}
 #screen-week .dayrow.today{background:rgba(249,252,245,.95);border-color:#cbd9c2}
 @media(max-width:390px){#tasklist{gap:8px}#tasklist .item{min-height:102px;padding:18px 9px 12px}}
+
+/* Final visual correction: return to the original warm plain background */
+html,body{background:#f7f5ef!important;background-image:none!important}
+body{background-color:#f7f5ef!important;background-image:none!important;background-attachment:scroll!important}
+#app{background:transparent!important}
+.dayrow,.panel{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+/* Shopping: input card above a distinct lined notebook page */
+#screen-shopping>.panel{background:transparent!important;border:0!important;border-radius:0!important;padding:0!important;box-shadow:none!important;overflow:visible!important}
+#screen-shopping>.panel:before{display:none!important}
+#screen-shopping>.panel>.row{position:relative!important;z-index:2;background:#fffefa!important;border:1px solid #e8e5dc!important;border-radius:15px!important;padding:10px!important;margin:0 0 14px!important;box-shadow:0 3px 12px rgba(70,65,50,.06)!important}
+#screen-shopping>.panel>.row .input{background:#fff!important;border:1px solid #e8e5dc!important;border-radius:11px!important}
+#screen-shopping>.panel>#shoppinglist{position:relative!important;display:block!important;isolation:isolate!important;overflow:hidden!important;min-height:100px!important;margin:0!important;padding:8px 13px 10px 13px!important;background-color:#fffefa!important;background-image:repeating-linear-gradient(to bottom,#fffefa 0,#fffefa 47px,#dce8ee 48px,#fffefa 49px)!important;border:1px solid #e5e0d5!important;border-radius:6px 15px 12px 6px!important;box-shadow:0 5px 14px rgba(70,65,50,.07)!important}
+#screen-shopping>.panel>#shoppinglist:before{content:""!important;display:block!important;position:absolute!important;z-index:0!important;top:0!important;bottom:0!important;right:43px!important;width:1px!important;background:#e9c9c5!important;pointer-events:none!important}
+#screen-shopping>.panel>#shoppinglist:after{display:none!important}
+#screen-shopping>#shoppinglist .item,#shoppinglist .item{position:relative!important;z-index:1!important;display:flex!important;align-items:center!important;gap:12px!important;min-height:48px!important;height:auto!important;margin:0!important;padding:0 5px!important;border:0!important;background:transparent!important;box-shadow:none!important}
+#shoppinglist .itembody{display:flex!important;align-items:center!important;min-height:46px!important}
+#shoppinglist .itemtitle{font-size:16px!important;line-height:1.35!important;color:#3f493f!important;font-weight:600!important}
+#shoppinglist .check{width:23px!important;height:23px!important;flex:0 0 23px!important;background:#fff!important;border:1.5px solid #bdc9bd!important;border-radius:5px!important}
+#shoppinglist .check.done{background:#91a78b!important;border-color:#91a78b!important}
+#shoppinglist .plain{font-size:19px!important;color:#969d91!important}
+#screen-shopping>.panel>.small{position:relative;z-index:1;padding-top:12px!important;color:#99998e!important}
 </style></head><body>
 <div id="auth" class="auth"><h1>הבית שלנו</h1><p>כל מה שצריך לזכור, לתכנן ולעשות — במקום אחד.</p><div id="authmsg" class="notice hidden"></div><div class="field"><label>כתובת אימייל</label><input id="email" class="input" type="email" placeholder="name@example.com"></div><div class="field"><label>סיסמה (לפחות 8 תווים)</label><input id="password" class="input" type="password"></div><button id="authbtn" class="formbtn">כניסה</button><button id="authswitch" class="switch">אין לכם חשבון? הרשמה</button></div>
 <div id="setup" class="auth hidden"><h1>מתחילים ביחד</h1><p>יוצרים את הבית המשותף או מצטרפים עם קוד הזמנה.</p><div id="setupmsg" class="notice hidden"></div><div class="field"><label>השם שיופיע בבית</label><input id="displayname" class="input" placeholder="למשל: דביר"></div><button id="createhome" class="formbtn">יצירת הבית שלנו</button><div class="field"><label>קוד הזמנה שקיבלתם</label><input id="invite" class="input" placeholder="קוד הזמנה"></div><button id="joinhome" class="formbtn" style="background:#87967d">הצטרפות לבית קיים</button><button id="signoutsetup" class="switch">יציאה מהחשבון</button></div>

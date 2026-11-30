@@ -1,4 +1,4 @@
-const CACHE='home-together-shell-v16';
+const CACHE='home-together-shell-v17';
 const BASE='/dmw/home/';
 const ASSETS=[BASE,BASE+'index.html',BASE+'manifest.json',BASE+'home-bg.jpg',BASE+'icon-192.png',BASE+'icon-512.png'];
 self.addEventListener('install',event=>event.waitUntil((async()=>{const c=await caches.open(CACHE);await Promise.all(ASSETS.map(async u=>{try{await c.add(u)}catch(_){}}));await self.skipWaiting()})()));

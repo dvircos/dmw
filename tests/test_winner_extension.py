@@ -81,6 +81,14 @@ class WinnerExtensionTests(unittest.TestCase):
         self.assertNotRegex(sql, r"unique\s*\(\s*user_id\s*,\s*game_id\s*\)")
         self.assertNotIn("add constraint unique_user_game", sql)
 
+
+    def test_migration_runner_splits_dollar_quoted_plpgsql_functions_safely(self):
+        from deploy_agent import split_sql
+        statements = split_sql(MIGRATION.read_text(encoding="utf-8"))
+        self.assertGreater(len(statements), 25)
+        self.assertTrue(any("create or replace function public.import_winner_odds" in item for item in statements))
+        self.assertTrue(any("create or replace function public.annotate_tournament_balance_transaction" in item for item in statements))
+
     def test_schema_workflow_never_reapplies_baseline_schema(self):
         workflow = (ROOT / ".github" / "workflows" / "apply-schema.yml").read_text(encoding="utf-8")
         self.assertIn("apply_migration_file", workflow)

@@ -76,3 +76,8 @@
 - המחיר נבדק שוב בשרת בזמן שליחת הטופס; אין הסתמכות על יחס שהדפדפן שולח.
 - שווקי BTTS, סך שערים והפרשי שערים נסגרים לפי תוצאה מאושרת של 90 דקות. ביטול משחק מבטל את הרגל ומחשב מחדש את הטופס.
 - המיגרציה לפריסת התמיכה בטפסים מעורבים נמצאת ב-`migration_market_parlay_support.sql`.
+
+
+## Database migrations
+
+See [MIGRATIONS.md](MIGRATIONS.md) for the Production migration policy. New changes must use timestamped SQL files under supabase/migrations; schema.sql is bootstrap-only and must not be reapplied to an existing Production database.

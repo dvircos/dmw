@@ -22,4 +22,4 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
         run: |
-          python -c "import os, deploy_agent; deploy_agent.apply_migration_file(os.environ['SUPABASE_URL'], os.environ['SUPABASE_DB_PASSWORD'], 'supabase/migrations/20261201210000_production_hardening.sql', '20261201210000', 'production_hardening')"
+          python -c "import os, deploy_agent; deploy_agent.apply_migration_file(os.environ['SUPABASE_URL'], os.environ['SUPABASE_DB_PASSWORD'], 'supabase/migrations/20261201210416_production_hardening.sql', '20261201210416', 'production_hardening')"

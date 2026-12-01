@@ -150,7 +150,7 @@ begin
       end if;
       v_sign := case when v_type in ('bet_stake','market_bet_stake') then 'negative' else 'any' end;
     else
-      return coalesce(new,old);
+      return old;
     end if;
   else
     select b.user_id into v_user_id from public.bets b where b.id = coalesce(new.bet_id,old.bet_id);
@@ -248,6 +248,10 @@ after insert or update or delete on public.tournament_participants
 for each row execute function public.annotate_tournament_balance_transaction();
 
 revoke all on function public.record_profile_balance_transaction() from public, anon, authenticated;
+revoke all on function public.annotate_bet_balance_transaction() from public, anon, authenticated;
+revoke all on function public.annotate_tournament_balance_transaction() from public, anon, authenticated;
+revoke all on function public.winner_team_match_key(text) from public, anon;
+grant execute on function public.winner_team_match_key(text) to authenticated;
 revoke all on function public.set_bet_settled_at() from public, anon, authenticated;
 
 -- Canonical team matching shared by 1X2 and Winner's additional markets.

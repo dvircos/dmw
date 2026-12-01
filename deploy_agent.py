@@ -164,7 +164,12 @@ def apply_migration_file(database_url: str, password: str, migration_path: str,
                 )
                 applied = cur.fetchone()
                 if applied:
-                    if list(applied[0] or []) != statements or applied[1] != name:
+                    stored_statements = list(applied[0] or [])
+                    same_content = (
+                        stored_statements == statements
+                        or (len(stored_statements) == 1 and stored_statements[0].strip() == sql.strip())
+                    )
+                    if not same_content or applied[1] != name:
                         raise RuntimeError(f"Migration version {version} already exists with different content")
                     print(f"Migration {version} is already applied; verifying Production state.")
                 else:

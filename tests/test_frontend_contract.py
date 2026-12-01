@@ -43,6 +43,8 @@ class FrontendContractTests(unittest.TestCase):
         self.assertIn("if(items.length>0) return false;", app)
         self.assertIn("const existing=items.map(duplicateLegKey).sort();", app)
         self.assertIn("state.bets = []", app)
+        self.assertIn('setBalance(0);', app)
+        self.assertIn('state.submitting = false;', app)
         self.assertIn('if (!root || !state.user) return;', app)
         self.assertIn("img.onerror = () =>", app)
 

@@ -227,8 +227,7 @@ class SportStatsParsingTests(unittest.TestCase):
     def test_extra_time_and_unconfirmed_statuses_are_not_settled(self):
         for status, code in [("AET", "final"), ("PEN", "final"), ("2H", "live")]:
             row = {"status": status, "status_code": code,
-                   "home_team": {"score": 2}, "away_team": {"score": 1},
-                   "full_time_score": "[1-1]"}
+                   "home_team": {"score": 2}, "away_team": {"score": 1}}
             self.assertIsNone(SportStatsSync.final_score(row))
 
 

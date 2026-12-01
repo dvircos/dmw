@@ -27,12 +27,10 @@ create trigger bets_set_settled_at
 before update of status on public.bets
 for each row execute function public.set_bet_settled_at();
 
-update public.bets b
-set settled_at = coalesce(g.finished_at, now())
-from public.games g
-where b.game_id = g.id
-  and b.status <> 'pending'
-  and b.settled_at is null;
+update public.bets
+set settled_at = now()
+where status <> 'pending'
+  and settled_at is null;
 
 -- Restrict profile rows to the authenticated owner. Leaderboards use guarded RPCs.
 drop policy if exists profiles_read on public.profiles;
@@ -893,7 +891,6 @@ set search_path = public
 as $$
 begin
   if new.status in ('finished','cancelled')
-    and coalesce(new.result_confirmed,false)
     and (old.status is distinct from new.status or old.result_confirmed is distinct from new.result_confirmed) then
     update public.winner_markets
     set active=false, settled_at=coalesce(settled_at,now()), updated_at=now()
@@ -904,7 +901,8 @@ end;
 $$;
 
 drop trigger if exists close_winner_markets_after_game_trigger on public.games;
-create trigger close_winner_markets_after_game_trigger
+drop trigger if exists zz_close_winner_markets_after_game_trigger on public.games;
+create trigger zz_close_winner_markets_after_game_trigger
 after update of status, result_confirmed on public.games
 for each row execute function public.close_winner_markets_after_game();
 
@@ -913,8 +911,7 @@ set active=false, settled_at=coalesce(wm.settled_at,now()), updated_at=now()
 from public.games g
 where wm.game_id=g.id
   and wm.active=true
-  and g.status in ('finished','cancelled')
-  and coalesce(g.result_confirmed,false)=true;
+  and g.status in ('finished','cancelled');
 
 -- Provider status handlers are service-role only. Cancellation is idempotent.
 create or replace function public.sync_sportstats_cancelled(p_match_code text)

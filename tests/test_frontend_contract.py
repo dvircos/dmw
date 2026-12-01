@@ -25,7 +25,24 @@ class FrontendContractTests(unittest.TestCase):
         self.assertEqual(len(parser.ids), len(set(parser.ids)), "duplicate HTML id")
         html_ids = set(parser.ids)
         referenced = set(re.findall(r'\$\("([^"]+)"\)', app))
-        self.assertEqual(referenced - html_ids, set(), "app.js references missing HTML ids")
+        # These elements are deliberately created dynamically by render functions.
+        dynamic_ids = {
+            "new-tournament-announcement",
+            "tournament-result-announcement",
+            "nav-tournaments-badge",
+            "personal-stats",
+        }
+        self.assertEqual(referenced - html_ids - dynamic_ids, set(), "app.js references missing HTML ids")
+
+
+    def test_duplicate_confirmation_and_session_cleanup_are_present(self):
+        app = (ROOT / "js" / "app.js").read_text(encoding="utf-8")
+        self.assertIn('קיים הימור זהה לחלוטין. האם ברצונך להמשיך?', app)
+        self.assertIn("function hasDuplicateSingle", app)
+        self.assertIn("function hasDuplicateParlay", app)
+        self.assertIn("state.bets = []", app)
+        self.assertIn('if (!root || !state.user) return;', app)
+        self.assertIn("img.onerror = () =>", app)
 
     def test_active_games_and_archive_are_fetched_separately(self):
         app = (ROOT / "js" / "app.js").read_text(encoding="utf-8")
@@ -74,9 +91,9 @@ class FrontendContractTests(unittest.TestCase):
         # The visible left-to-right score must therefore be away-home.
         self.assertIn("teams.append(home, score, away)", app)
         self.assertIn('game.away_score + " - " + game.home_score', app)
-        self.assertIn('["1", game.home_odds, "1 · בית"]', app)
-        self.assertIn('["X", game.draw_odds, "X · תיקו"]', app)
-        self.assertIn('["2", game.away_odds, "2 · חוץ"]', app)
+        self.assertIn('[["1", game.home_odds], ["X", game.draw_odds], ["2", game.away_odds]]', app)
+
+
         self.assertIn('if (selection === "1") return Number(game.home_odds);', app)
         self.assertIn('return Number(game.away_odds);', app)
 

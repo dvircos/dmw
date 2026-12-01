@@ -206,7 +206,8 @@ def apply_migration_file(database_url: str, password: str, migration_path: str,
                            or nullif(trim(away_flag),'') is null),
                       (select count(*) from public.winner_markets wm
                         join public.games g on g.id=wm.game_id
-                        where wm.active=true and g.status in ('finished','cancelled')),
+                        where wm.active=true and g.status in ('finished','cancelled')
+                          and coalesce(g.result_confirmed,false)=true),
                       (select count(*) from public.bets
                         where status <> 'pending' and settled_at is null),
                       public.winner_team_match_key('H. Beer Sheva'),

@@ -253,7 +253,16 @@ def apply_migration_file(database_url: str, password: str, migration_path: str,
                     """
                     select
                       has_table_privilege('anon','public.profiles','select'),
+                      has_table_privilege('authenticated','public.profiles','select'),
                       to_regclass('public.transactions') is not null,
+                      (select relrowsecurity from pg_class where oid='public.transactions'::regclass),
+                      (select count(*)=2 from information_schema.columns
+                        where table_schema='public' and table_name='games'
+                          and column_name in ('odds_source','odds_fetched_at')),
+                      (select count(*)=2 from information_schema.columns
+                        where table_schema='public' and table_name='bets'
+                          and column_name in ('created_at','settled_at')),
+                      exists(select 1 from pg_trigger where tgname='profiles_balance_ledger' and not tgisinternal),
                       (select count(*) from public.games
                         where home_team ~ '[A-Za-z]' or away_team ~ '[A-Za-z]'
                            or nullif(trim(home_flag),'') is null
@@ -270,11 +279,16 @@ def apply_migration_file(database_url: str, password: str, migration_path: str,
                     """
                 )
                 row = cur.fetchone()
-                anon_profiles_select, has_transactions, unresolved_team_rows, stale_markets, unsettled_bets, *keys = row
+                (anon_profiles_select, authenticated_profiles_select, has_transactions,
+                 transactions_rls, has_odds_columns, has_bet_timestamps, ledger_trigger,
+                 unresolved_team_rows, stale_markets, unsettled_bets, *keys) = row
                 print(
                     "Production verification: "
                     f"anon_profiles_select={anon_profiles_select}, "
-                    f"transactions={has_transactions}, "
+                    f"authenticated_profiles_select={authenticated_profiles_select}, "
+                    f"transactions={has_transactions}, transactions_rls={transactions_rls}, "
+                    f"odds_columns={has_odds_columns}, bet_timestamps={has_bet_timestamps}, "
+                    f"ledger_trigger={ledger_trigger}, "
                     f"unresolved_team_or_crest_rows={unresolved_team_rows}, "
                     f"active_markets_on_finished_games={stale_markets}, "
                     f"settled_bets_missing_timestamp={unsettled_bets}, "
@@ -282,8 +296,14 @@ def apply_migration_file(database_url: str, password: str, migration_path: str,
                 )
                 if anon_profiles_select:
                     raise RuntimeError("Production verification failed: anon can still SELECT profiles")
-                if not has_transactions:
-                    raise RuntimeError("Production verification failed: transactions table is missing")
+                if not authenticated_profiles_select:
+                    raise RuntimeError("Production verification failed: authenticated profile SELECT grant is missing")
+                if not has_transactions or not transactions_rls or not ledger_trigger:
+                    raise RuntimeError("Production verification failed: transactions ledger is incomplete")
+                if not has_odds_columns:
+                    raise RuntimeError("Production verification failed: game odds provenance columns are missing")
+                if not has_bet_timestamps:
+                    raise RuntimeError("Production verification failed: bet timestamps are missing")
                 if unresolved_team_rows:
                     raise RuntimeError("Production verification failed: English team names or missing crests remain")
                 if stale_markets:

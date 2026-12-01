@@ -613,9 +613,13 @@ class SportStatsSync:
             has_more = meta.get("has_more") is True or (total > 0 and total > next_offset)
             if not has_more:
                 if total > len(all_rows):
-                    log.warning(
-                        "League %s reports %s matches but only %s were returned across pages",
-                        league_code, total, len(all_rows),
+                    raise RuntimeError(
+                        f"SportStatsAPI pagination incomplete for {league_code}: "
+                        f"meta.total={total}, received={len(all_rows)}"
+                    )
+                if not meta and len(rows) >= params["limit"]:
+                    raise RuntimeError(
+                        f"SportStatsAPI returned a full page without pagination metadata for {league_code}"
                     )
                 break
             if not rows or next_offset <= offset:
@@ -890,7 +894,7 @@ class SportStatsSync:
             start = min(kickoff_dates).isoformat()
             end = israel_today.isoformat()
 
-            # Reserve quota before the provider request; never retry or paginate.
+            # Reserve the first page here; fetch_league reserves additional pages and retries.
             allowed = self.rpc("reserve_api_requests", {"p_count": 1, "p_emergency": False})
             if allowed is not True:
                 log.warning("Daily provider quota reached; stopping before another SportStatsAPI request.")

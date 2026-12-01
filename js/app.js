@@ -300,11 +300,14 @@ function showTournamentResultAnnouncement() {
   document.body.append(overlay);
 }
 async function refreshTournamentNotifications() {
-  if(!state.user)return;
+  const userId=state.user?.id;
+  if(!userId)return;
   const results=await supabase.rpc("tournament_unseen_results");
+  if(state.user?.id!==userId)return;
   if(results.error){console.warn("Tournament result notifications unavailable",results.error);}
   else state.unseenTournamentResults=Array.isArray(results.data)?results.data:[];
   const {data,error}=await supabase.rpc("tournament_list");
+  if(state.user?.id!==userId)return;
   if(error){console.warn("Tournament notifications unavailable",error);if(state.unseenTournamentResults.length)showTournamentResultAnnouncement();return;}
   const seen=readSeenTournamentIds();
   state.unseenTournaments=(Array.isArray(data)?data:[]).filter(t=>t.status==="open"&&!seen.has(String(t.id)));
@@ -1295,12 +1298,15 @@ function updatePayout() {
 }
 
 async function refreshGames() {
+  const userId=state.user?.id;
+  if(!userId) return;
   const [gamesResult, archiveResult, marketsResult, settingsResult] = await Promise.all([
     supabase.from("games").select("*").in("status", ["upcoming", "live"]).order("match_time", { ascending: true }).limit(200),
     supabase.from("games").select("*").in("status", ["finished", "cancelled"]).order("match_time", { ascending: false }).range(0, 49),
     supabase.from("winner_markets").select("id,game_id,market_key,market_label,line,outcomes,active").eq("active", true),
     supabase.rpc("get_market_display_settings")
   ]);
+  if(state.user?.id!==userId) return;
   if (gamesResult.error) {
     toast(cleanError(gamesResult.error), "error");
     return;
@@ -1322,13 +1328,15 @@ async function refreshGames() {
 }
 
 async function refreshBets() {
-  if (!state.user) return;
+  const userId=state.user?.id;
+  if (!userId) return;
   const { data, error } = await supabase
     .from("bets")
     .select("id, bet_selection, bet_amount, odds, potential_payout, status, game_id, market_id, market_key, market_label, market_selection, market_outcome_label, market_line, games(home_team, away_team, status, home_score, away_score, match_time, finished_at, home_odds, draw_odds, away_odds), bet_items(game_id, bet_selection, odds, status, market_id, market_key, market_selection, market_label, market_outcome_label, market_line, games(home_team, away_team, status, home_score, away_score, match_time, finished_at, home_odds, draw_odds, away_odds))")
     .eq("user_id", state.user.id)
     .order("id", { ascending: false })
     .limit(1000);
+  if(state.user?.id!==userId) return;
   if (error) {
     toast(cleanError(error), "error");
     return;
@@ -1347,13 +1355,17 @@ async function refreshBets() {
 }
 
 async function refreshBoard() {
+  const userId=state.user?.id;
+  if(!userId) return;
   const { data: groups, error: groupsError } = await supabase.rpc("groups_list");
+  if(state.user?.id!==userId) return;
   if (groupsError) { toast(cleanError(groupsError),"error"); return; }
   state.groups = Array.isArray(groups) ? groups : [];
   if (!state.groups.some((group) => group.id === state.activeGroupId && group.is_member)) {
     state.activeGroupId = "00000000-0000-0000-0000-000000000001";
   }
   const { data, error } = await supabase.rpc("groups_leaderboard", { p_group_id: state.activeGroupId });
+  if(state.user?.id!==userId) return;
   if (error) { toast(cleanError(error),"error"); return; }
   state.board = Array.isArray(data) ? data : [];
   renderBoard();
@@ -2207,7 +2219,10 @@ async function renderStats() {
 }
 
 async function refreshProfile() {
-  const { data, error } = await supabase.from("profiles").select("username, balance, is_deleted").eq("id", state.user.id).single();
+  const userId=state.user?.id;
+  if(!userId) return;
+  const { data, error } = await supabase.from("profiles").select("username, balance, is_deleted").eq("id", userId).single();
+  if(state.user?.id!==userId) return;
   if (error) {
     toast(cleanError(error), "error");
     return;
@@ -2218,15 +2233,18 @@ async function refreshProfile() {
 }
 
 async function refreshAll() {
-  if (state.refreshing) return;
+  const userId=state.user?.id;
+  if(!userId || state.refreshing) return;
   state.refreshing = true;
   const button = $("refresh");
   if (button) button.disabled = true;
   try {
     await Promise.all([refreshProfile(), refreshGames(), refreshBets(), refreshBoard()]);
   } finally {
-    state.refreshing = false;
-    if (button) button.disabled = false;
+    if(state.user?.id===userId) {
+      state.refreshing = false;
+      if (button) button.disabled = false;
+    }
   }
 }
 

@@ -40,7 +40,7 @@ drop policy if exists profiles_read_own on public.profiles;
 create policy profiles_read_own
   on public.profiles for select to authenticated
   using (id = (select auth.uid()));
-revoke select on table public.profiles from anon;
+revoke select on table public.profiles from public, anon;
 grant select on table public.profiles to authenticated;
 
 -- Append-only balance ledger. A trigger records every balance mutation in the
@@ -118,6 +118,134 @@ drop trigger if exists profiles_balance_ledger on public.profiles;
 create trigger profiles_balance_ledger
 after insert or update of balance on public.profiles
 for each row execute function public.record_profile_balance_transaction();
+
+-- Tag bet-related balance movements without rewriting every legacy RPC.
+create or replace function public.annotate_bet_balance_transaction()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $
+declare
+  v_user_id uuid;
+  v_bet_id bigint;
+  v_type text;
+  v_sign text;
+begin
+  if tg_table_name = 'bets' then
+    v_user_id := coalesce(new.user_id, old.user_id);
+    v_bet_id := coalesce(new.id, old.id);
+    if tg_op = 'INSERT' then
+      v_type := case when new.market_id is not null then 'market_bet_stake' else 'bet_stake' end;
+      v_sign := 'negative';
+    elsif tg_op = 'UPDATE' then
+      if new.bet_amount is distinct from old.bet_amount then
+        v_type := 'bet_edit_adjustment';
+      elsif new.status is distinct from old.status and new.status = 'won' then
+        v_type := 'bet_win_credit';
+      elsif new.status is distinct from old.status and new.status in ('void','cancelled') then
+        v_type := 'bet_refund';
+      else
+        v_type := 'balance_change';
+      end if;
+      v_sign := case when v_type in ('bet_stake','market_bet_stake') then 'negative' else 'any' end;
+    else
+      return coalesce(new,old);
+    end if;
+  else
+    select b.user_id into v_user_id from public.bets b where b.id = coalesce(new.bet_id,old.bet_id);
+    v_bet_id := coalesce(new.bet_id,old.bet_id);
+    v_type := 'parlay_stake';
+    v_sign := 'negative';
+  end if;
+
+  perform set_config('app.transaction_type',v_type,true);
+  perform set_config('app.transaction_reference_id',coalesce(v_bet_id::text,''),true);
+
+  if v_user_id is not null then
+    with candidate as (
+      select t.id
+      from public.transactions t
+      where t.user_id=v_user_id
+        and t.metadata->>'transaction_id'=txid_current()::text
+        and (v_sign<>'negative' or t.amount<0)
+      order by t.id desc
+      limit 1
+    )
+    update public.transactions t
+    set transaction_type=v_type, reference_id=v_bet_id::text
+    from candidate c
+    where t.id=c.id;
+  end if;
+  return coalesce(new,old);
+end;
+$;
+
+drop trigger if exists bets_balance_context on public.bets;
+create trigger bets_balance_context
+after insert or update of status,bet_amount on public.bets
+for each row execute function public.annotate_bet_balance_transaction();
+
+drop trigger if exists bet_items_balance_context on public.bet_items;
+create trigger bet_items_balance_context
+after insert on public.bet_items
+for each row execute function public.annotate_bet_balance_transaction();
+
+-- Tag tournament entry fees, refunds and prize credits in the same ledger.
+create or replace function public.annotate_tournament_balance_transaction()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $
+declare
+  v_user_id uuid;
+  v_tournament_id uuid;
+  v_type text;
+  v_sign text;
+begin
+  if tg_op='INSERT' then
+    v_user_id:=new.user_id; v_tournament_id:=new.tournament_id;
+    v_type:='tournament_entry'; v_sign:='negative';
+    if coalesce(new.entry_fee_paid,0)<=0 then return new; end if;
+  elsif tg_op='DELETE' then
+    v_user_id:=old.user_id; v_tournament_id:=old.tournament_id;
+    v_type:='tournament_refund'; v_sign:='positive';
+  else
+    v_user_id:=new.user_id; v_tournament_id:=new.tournament_id;
+    if new.prize_paid is distinct from old.prize_paid and new.prize_paid>old.prize_paid then
+      v_type:='tournament_payout'; v_sign:='positive';
+    elsif new.entry_fee_paid is distinct from old.entry_fee_paid and new.entry_fee_paid<old.entry_fee_paid then
+      v_type:='tournament_refund'; v_sign:='positive';
+    else
+      return new;
+    end if;
+  end if;
+
+  perform set_config('app.transaction_type',v_type,true);
+  perform set_config('app.transaction_reference_id',coalesce(v_tournament_id::text,''),true);
+  with candidate as (
+    select t.id
+    from public.transactions t
+    where t.user_id=v_user_id
+      and t.metadata->>'transaction_id'=txid_current()::text
+      and ((v_sign='negative' and t.amount<0) or (v_sign='positive' and t.amount>0))
+    order by t.id desc
+    limit 1
+  )
+  update public.transactions t
+  set transaction_type=v_type,reference_id=v_tournament_id::text
+  from candidate c
+  where t.id=c.id;
+  if tg_op='DELETE' then return old; end if;
+  return new;
+end;
+$;
+
+drop trigger if exists tournament_participants_balance_context on public.tournament_participants;
+create trigger tournament_participants_balance_context
+after insert or update or delete on public.tournament_participants
+for each row execute function public.annotate_tournament_balance_transaction();
 
 revoke all on function public.record_profile_balance_transaction() from public, anon, authenticated;
 revoke all on function public.set_bet_settled_at() from public, anon, authenticated;

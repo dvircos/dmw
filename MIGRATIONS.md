@@ -23,10 +23,10 @@
 
 ## Current hardening migration
 
-- File: supabase/migrations/20261201210000_production_hardening.sql
-- Version: 20261201210000
+- File: supabase/migrations/20261201210416_production_hardening.sql
+- Version: 20261201210416
 - Name: production_hardening
-- Applied by the manual Apply additive database migration workflow.
+- Applied in Supabase on 2026-12-01 and recorded in Production migration history.
 
 ## Historical reconciliation still required
 

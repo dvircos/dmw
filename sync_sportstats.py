@@ -639,6 +639,31 @@ class SportStatsSync:
                 continue
             for raw in rows:
                 try:
+                    if not isinstance(raw, dict):
+                        continue
+                    provider_status = str(raw.get("status") or "").strip().upper()
+                    match_code = str(raw.get("code") or "").strip()
+                    if provider_status in {"CANC", "CAN", "CANCELLED", "ABD", "ABANDONED"} and match_code:
+                        result = self.rpc("sync_sportstats_cancelled", {
+                            "p_match_code": match_code,
+                        }, purpose=f"ביטול משחק · {match_code} · {provider_status}")
+                        log.info("Cancelled scheduled SportStatsAPI match %s: %s", match_code, result)
+                        continue
+                    if provider_status in {"PST", "POSTPONED"} and match_code:
+                        kickoff_text = raw.get("start_at") or raw.get("start_date")
+                        try:
+                            new_kickoff = datetime.fromisoformat(str(kickoff_text).replace("Z", "+00:00"))
+                            if new_kickoff.tzinfo is None:
+                                raise ValueError("rescheduled kickoff is missing timezone")
+                        except (TypeError, ValueError):
+                            log.warning("Postponed match %s has no valid replacement kickoff", match_code)
+                            continue
+                        result = self.rpc("sync_sportstats_reschedule", {
+                            "p_match_code": match_code,
+                            "p_match_time": new_kickoff.astimezone(timezone.utc).isoformat(),
+                        }, purpose=f"דחיית משחק ועדכון מועד · {match_code}")
+                        log.info("Rescheduled scheduled SportStatsAPI match %s: %s", match_code, result)
+                        continue
                     match = parse_match(raw, league)
                     if not match:
                         continue
@@ -854,7 +879,7 @@ class SportStatsSync:
                 if match_code not in by_code:
                     continue
                 provider_status = str(row.get("status") or "").strip().upper()
-                if provider_status in {"CANC", "CANCELLED", "ABD", "ABANDONED"}:
+                if provider_status in {"CANC", "CAN", "CANCELLED", "ABD", "ABANDONED"}:
                     result = self.rpc("sync_sportstats_cancelled", {
                         "p_match_code": match_code,
                     }, purpose=f"ביטול משחק · {match_code} · {provider_status}")

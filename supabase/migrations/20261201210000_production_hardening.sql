@@ -209,7 +209,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = public, pg_temp
-as $
+as $$
 declare
   v_user_id uuid;
   v_tournament_id uuid;
@@ -217,19 +217,32 @@ declare
   v_sign text;
 begin
   if tg_op='INSERT' then
-    v_user_id:=new.user_id; v_tournament_id:=new.tournament_id;
-    v_type:='tournament_entry'; v_sign:='negative';
-    if coalesce(new.entry_fee_paid,0)<=0 then return new; end if;
+    v_user_id:=new.user_id;
+    v_tournament_id:=new.tournament_id;
+    v_type:='tournament_entry';
+    v_sign:='negative';
+    if coalesce(new.entry_fee_paid,0)<=0 then
+      perform set_config('app.transaction_type','balance_change',true);
+      perform set_config('app.transaction_reference_id','',true);
+      return new;
+    end if;
   elsif tg_op='DELETE' then
-    v_user_id:=old.user_id; v_tournament_id:=old.tournament_id;
-    v_type:='tournament_refund'; v_sign:='positive';
+    v_user_id:=old.user_id;
+    v_tournament_id:=old.tournament_id;
+    v_type:='tournament_refund';
+    v_sign:='positive';
   else
-    v_user_id:=new.user_id; v_tournament_id:=new.tournament_id;
+    v_user_id:=new.user_id;
+    v_tournament_id:=new.tournament_id;
     if new.prize_paid is distinct from old.prize_paid and new.prize_paid>old.prize_paid then
-      v_type:='tournament_payout'; v_sign:='positive';
+      v_type:='tournament_payout';
+      v_sign:='positive';
     elsif new.entry_fee_paid is distinct from old.entry_fee_paid and new.entry_fee_paid<old.entry_fee_paid then
-      v_type:='tournament_refund'; v_sign:='positive';
+      v_type:='tournament_refund';
+      v_sign:='positive';
     else
+      perform set_config('app.transaction_type','balance_change',true);
+      perform set_config('app.transaction_reference_id','',true);
       return new;
     end if;
   end if;
@@ -253,7 +266,7 @@ begin
   if tg_op='DELETE' then return old; end if;
   return new;
 end;
-$;
+$$;
 
 drop trigger if exists tournament_participants_balance_context on public.tournament_participants;
 create trigger tournament_participants_balance_context

@@ -147,6 +147,52 @@ class SportStatsParsingTests(unittest.TestCase):
                    "full_time_score": "[1-1]"}
             self.assertIsNone(SportStatsSync.final_score(row))
 
+
+    def test_provider_team_codes_are_primary_for_names_and_crests(self):
+        from sync_sportstats import team_display, team_logo_url
+        self.assertEqual(team_display("H. Beer Sheva", "tki"), "הפועל באר שבע")
+        self.assertEqual(team_display("Netanya", "tl4"), "מכבי נתניה")
+        self.assertEqual(team_display("Sakhnin", "tkc"), "בני סכנין")
+        self.assertEqual(
+            team_logo_url({}, "H. Beer Sheva", "tki"),
+            "https://assets.footylogos.com/logos/hapoel-beer-sheva/hapoel-beer-sheva-logo-footylogos.svg",
+        )
+        self.assertEqual(
+            team_logo_url({}, "Netanya", "tl4"),
+            "https://assets.footylogos.com/logos/maccabi-netanya/maccabi-netanya-logo-footylogos.svg",
+        )
+        self.assertEqual(team_display("Galatasaray", "t2hk"), "גלאטסראיי")
+        self.assertEqual(team_display("Club Brugge KV", "tbc7"), "קלאב ברוז׳")
+
+    def test_malformed_provider_fixture_shapes_are_rejected_safely(self):
+        league = {"code": "l30", "label": "england", "name": "Premier League"}
+        self.assertIsNone(parse_match(None, league))
+        self.assertIsNone(parse_match({"code": "m1", "status": "NS", "start_at": "2026-11-21T12:30:00Z",
+                                       "home_team": "not-an-object", "away_team": {"code": "b", "name": "B"}}, league))
+        row = {"code": "m1", "status": " NS ", "start_at": "2026-11-21T12:30:00Z",
+               "home_team": {"code": "a", "name": "A"}, "away_team": {"code": "b", "name": "B"}}
+        self.assertIsNotNone(parse_match(row, league))
+
+    def test_aet_and_pen_settle_only_from_explicit_regular_time_periods(self):
+        aet = {
+            "status": "AET",
+            "home_team": {"score": 3}, "away_team": {"score": 2},
+            "periods": {
+                "1H": {"home_score": 1, "away_score": 0},
+                "2H": {"home_score": 0, "away_score": 1},
+                "ET": {"home_score": 2, "away_score": 1},
+            },
+        }
+        penalties = {
+            "status": "PEN",
+            "home_team": {"score": 5}, "away_team": {"score": 4},
+            "periods": [{"period": "regular_time", "home_score": 1, "away_score": 1}],
+        }
+        self.assertEqual(SportStatsSync.final_score(aet), (1, 1))
+        self.assertEqual(SportStatsSync.final_score(penalties), (1, 1))
+        self.assertIsNone(SportStatsSync.final_score({"status": "AET", "home_team": {"score": 2},
+                                                      "away_team": {"score": 1}}))
+
     def test_final_score_string_is_a_safe_fallback(self):
         row = {"status": "FT", "status_code": "final",
                "home_team": {}, "away_team": {}, "full_time_score": "[2-1]"}

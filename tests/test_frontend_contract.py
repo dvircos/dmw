@@ -40,6 +40,8 @@ class FrontendContractTests(unittest.TestCase):
         self.assertIn('קיים הימור זהה לחלוטין. האם ברצונך להמשיך?', app)
         self.assertIn("function hasDuplicateSingle", app)
         self.assertIn("function hasDuplicateParlay", app)
+        self.assertIn("if(items.length>0) return false;", app)
+        self.assertIn("const existing=items.map(duplicateLegKey).sort();", app)
         self.assertIn("state.bets = []", app)
         self.assertIn('if (!root || !state.user) return;', app)
         self.assertIn("img.onerror = () =>", app)

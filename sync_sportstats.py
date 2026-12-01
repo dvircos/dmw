@@ -303,11 +303,17 @@ def safe_team_flag(name: str) -> str | None:
 
 def parse_match(row: dict[str, Any], league: dict[str, str]) -> dict[str, Any] | None:
     """Validate and normalize one SportStatsAPI list-row; no detail lookup."""
+    if not isinstance(row, dict):
+        log.warning("Rejected malformed SportStatsAPI fixture row: expected object")
+        return None
+    home = row.get("home_team")
+    away = row.get("away_team")
+    if not isinstance(home, dict) or not isinstance(away, dict):
+        log.warning("Rejected fixture %s: home_team/away_team must be objects", row.get("code") or "<no-code>")
+        return None
     code = str(row.get("code") or "").strip()
-    home = row.get("home_team") or {}
-    away = row.get("away_team") or {}
     start = row.get("start_at") or row.get("start_date")
-    status = str(row.get("status") or "").upper()
+    status = str(row.get("status") or "").strip().upper()
     if not code or not start or status not in SCHEDULED:
         return None
     home_name = str(home.get("display_name") or home.get("name") or "").strip()
@@ -500,13 +506,12 @@ class SportStatsSync:
     def fetch_league(self, league_code: str, start: str, end: str) -> list[dict[str, Any]]:
         if self.api_key in PLACEHOLDERS:
             raise RuntimeError("SPORTSTATS_API_KEY is missing or still contains its placeholder")
-        # One list endpoint per league; retry only transient upstream failures.
-        # Every retry reserves one additional provider request against the daily quota.
         params = {"league_id": league_code, "date_from": start, "date_to": end,
                   "limit": 100, "order": "asc"}
         purpose = f"SportStatsAPI · שליפת משחקים · {league_code} · {start} עד {end}"
         response = None
-        for attempt in range(3):
+        retryable_statuses = {429, 500, 502, 503, 504}
+        for attempt in range(4):
             if attempt:
                 allowed = self.rpc(
                     "reserve_api_requests",
@@ -515,46 +520,82 @@ class SportStatsSync:
                 )
                 if allowed is not True:
                     raise RuntimeError(
-                        f"SportStatsAPI transient HTTP {response.status_code if response else 'unknown'}; "
-                        "daily quota does not allow another retry"
+                        f"SportStatsAPI retry quota unavailable for league {league_code}"
                     )
-                delay = 2 if attempt == 1 else 5
+                retry_after = None
+                if response is not None:
+                    raw_retry = response.headers.get("Retry-After")
+                    if raw_retry:
+                        try:
+                            retry_after = max(0.0, float(raw_retry))
+                        except (TypeError, ValueError):
+                            try:
+                                from email.utils import parsedate_to_datetime
+                                retry_after = max(
+                                    0.0,
+                                    (parsedate_to_datetime(raw_retry) - datetime.now(timezone.utc)).total_seconds(),
+                                )
+                            except (TypeError, ValueError, OverflowError):
+                                retry_after = None
+                delay = min(30.0, retry_after if retry_after is not None else 2 ** attempt)
                 log.warning(
-                    "SportStatsAPI returned HTTP %s for %s; retry %s/2 in %ss.",
-                    response.status_code if response else "unknown",
+                    "SportStatsAPI transient failure for %s; retry %s/3 in %.1fs.",
                     league_code, attempt, delay,
                 )
                 __import__("time").sleep(delay)
-            response = self._request(
-                "GET", f"{API_BASE}/soccer/matches",
-                params=params,
-                purpose=purpose if not attempt else f"{purpose} · ניסיון חוזר {attempt}",
-                session=self.session,
-                provider=True,
-            )
-            if response.status_code not in (502, 503, 504):
+            try:
+                response = self._request(
+                    "GET", f"{API_BASE}/soccer/matches",
+                    params=params,
+                    purpose=purpose if not attempt else f"{purpose} · ניסיון חוזר {attempt}",
+                    session=self.session,
+                    provider=True,
+                )
+            except requests.exceptions.RequestException as exc:
+                if attempt == 3:
+                    raise RuntimeError(
+                        f"SportStatsAPI network failure after 4 attempts for {league_code}: {exc}"
+                    ) from exc
+                response = None
+                continue
+            if response.status_code not in retryable_statuses:
                 break
-
+            if attempt == 3:
+                raise RuntimeError(
+                    f"SportStatsAPI remained unavailable after 4 attempts "
+                    f"(HTTP {response.status_code}) for league {league_code}"
+                )
         if response is None:
-            raise RuntimeError(f"SportStatsAPI request did not run for league {league_code}")
-        if response.status_code in (502, 503, 504):
-            raise RuntimeError(
-                f"SportStatsAPI remained unavailable after 3 attempts "
-                f"(HTTP {response.status_code}) for league {league_code}"
-            )
+            raise RuntimeError(f"SportStatsAPI request did not complete for league {league_code}")
         if response.status_code in (401, 403):
             raise RuntimeError(f"SportStatsAPI rejected the configured key (HTTP {response.status_code})")
-        if response.status_code == 429:
-            raise RuntimeError("SportStatsAPI rate limit reached; stopped without retry")
         response.raise_for_status()
-        body = response.json()
-        if body.get("success") is not True or not isinstance(body.get("data"), list):
+        try:
+            body = response.json()
+        except (ValueError, requests.exceptions.JSONDecodeError) as exc:
+            raise RuntimeError(f"Invalid JSON from SportStatsAPI for league {league_code}") from exc
+        if not isinstance(body, dict):
+            raise RuntimeError(f"Unexpected SportStatsAPI response type for league {league_code}")
+        rows = body.get("data")
+        if body.get("success") is not True or not isinstance(rows, list):
             raise RuntimeError(f"Unexpected SportStatsAPI response for league {league_code}")
-        total = int((body.get("meta") or {}).get("total") or len(body["data"]))
-        if total > len(body["data"]):
-            log.warning("League %s has %s rows but only %s were requested; omitted overflow safely",
-                        league_code, total, len(body["data"]))
-        return body["data"]
+        meta = body.get("meta")
+        if not isinstance(meta, dict):
+            meta = {}
+        try:
+            total = int(meta.get("total") or len(rows))
+        except (TypeError, ValueError):
+            total = len(rows)
+        if total > len(rows):
+            log.warning(
+                "League %s has %s rows but only %s were requested; omitted overflow safely",
+                league_code, total, len(rows),
+            )
+        valid_rows = [row for row in rows if isinstance(row, dict)]
+        if len(valid_rows) != len(rows):
+            log.warning("League %s returned %s malformed non-object rows; ignored them",
+                        league_code, len(rows) - len(valid_rows))
+        return valid_rows
 
     def rpc(
         self,

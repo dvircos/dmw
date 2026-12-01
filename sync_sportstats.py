@@ -514,93 +514,117 @@ class SportStatsSync:
         params = {"league_id": league_code, "date_from": start, "date_to": end,
                   "limit": 100, "order": "asc"}
         purpose = f"SportStatsAPI · שליפת משחקים · {league_code} · {start} עד {end}"
-        response = None
         retryable_statuses = {429, 500, 502, 503, 504}
-        for attempt in range(4):
-            if attempt:
-                allowed = self.rpc(
-                    "reserve_api_requests",
-                    {"p_count": 1, "p_emergency": False},
-                    purpose=f"שמירת מכסה לניסיון חוזר {attempt} · {league_code}",
-                )
-                if allowed is not True:
-                    raise RuntimeError(
-                        f"SportStatsAPI retry quota unavailable for league {league_code}"
+        all_rows: list[dict[str, Any]] = []
+        offset = 0
+        page = 0
+
+        while True:
+            params["offset"] = offset
+            response = None
+            for attempt in range(4):
+                if page > 0 or attempt > 0:
+                    allowed = self.rpc(
+                        "reserve_api_requests",
+                        {"p_count": 1, "p_emergency": False},
+                        purpose=f"שמירת מכסה לעמוד/ניסיון חוזר {page}:{attempt} · {league_code}",
                     )
-                retry_after = None
-                if response is not None:
-                    raw_retry = response.headers.get("Retry-After")
-                    if raw_retry:
-                        try:
-                            retry_after = max(0.0, float(raw_retry))
-                        except (TypeError, ValueError):
+                    if allowed is not True:
+                        raise RuntimeError(
+                            f"SportStatsAPI quota unavailable for league {league_code}, page {page}"
+                        )
+                if attempt:
+                    retry_after = None
+                    if response is not None:
+                        raw_retry = response.headers.get("Retry-After")
+                        if raw_retry:
                             try:
-                                from email.utils import parsedate_to_datetime
-                                retry_after = max(
-                                    0.0,
-                                    (parsedate_to_datetime(raw_retry) - datetime.now(timezone.utc)).total_seconds(),
-                                )
-                            except (TypeError, ValueError, OverflowError):
-                                retry_after = None
-                delay = min(30.0, retry_after if retry_after is not None else 2 ** attempt)
-                log.warning(
-                    "SportStatsAPI transient failure for %s; retry %s/3 in %.1fs.",
-                    league_code, attempt, delay,
-                )
-                __import__("time").sleep(delay)
-            try:
-                response = self._request(
-                    "GET", f"{API_BASE}/soccer/matches",
-                    params=params,
-                    purpose=purpose if not attempt else f"{purpose} · ניסיון חוזר {attempt}",
-                    session=self.session,
-                    provider=True,
-                )
-            except requests.exceptions.RequestException as exc:
+                                retry_after = max(0.0, float(raw_retry))
+                            except (TypeError, ValueError):
+                                try:
+                                    from email.utils import parsedate_to_datetime
+                                    retry_after = max(
+                                        0.0,
+                                        (parsedate_to_datetime(raw_retry) - datetime.now(timezone.utc)).total_seconds(),
+                                    )
+                                except (TypeError, ValueError, OverflowError):
+                                    retry_after = None
+                    delay = min(30.0, retry_after if retry_after is not None else 2 ** attempt)
+                    log.warning(
+                        "SportStatsAPI transient failure for %s page %s; retry %s/3 in %.1fs.",
+                        league_code, page, attempt, delay,
+                    )
+                    __import__("time").sleep(delay)
+                try:
+                    response = self._request(
+                        "GET", f"{API_BASE}/soccer/matches",
+                        params=params,
+                        purpose=f"{purpose} · offset {offset}" if page else purpose,
+                        session=self.session,
+                        provider=True,
+                    )
+                except requests.exceptions.RequestException as exc:
+                    if attempt == 3:
+                        raise RuntimeError(
+                            f"SportStatsAPI network failure after 4 attempts for {league_code}: {exc}"
+                        ) from exc
+                    response = None
+                    continue
+                if response.status_code not in retryable_statuses:
+                    break
                 if attempt == 3:
                     raise RuntimeError(
-                        f"SportStatsAPI network failure after 4 attempts for {league_code}: {exc}"
-                    ) from exc
-                response = None
-                continue
-            if response.status_code not in retryable_statuses:
-                break
-            if attempt == 3:
-                raise RuntimeError(
-                    f"SportStatsAPI remained unavailable after 4 attempts "
-                    f"(HTTP {response.status_code}) for league {league_code}"
+                        f"SportStatsAPI remained unavailable after 4 attempts "
+                        f"(HTTP {response.status_code}) for league {league_code}, page {page}"
+                    )
+            if response is None:
+                raise RuntimeError(f"SportStatsAPI request did not complete for league {league_code}")
+            if response.status_code in (401, 403):
+                raise RuntimeError(f"SportStatsAPI rejected the configured key (HTTP {response.status_code})")
+            response.raise_for_status()
+            try:
+                body = response.json()
+            except ValueError as exc:
+                raise RuntimeError(f"Invalid JSON from SportStatsAPI for league {league_code}") from exc
+            if not isinstance(body, dict):
+                raise RuntimeError(f"Unexpected SportStatsAPI response type for league {league_code}")
+            rows = body.get("data")
+            if body.get("success") is not True or not isinstance(rows, list):
+                raise RuntimeError(f"Unexpected SportStatsAPI response for league {league_code}")
+            meta = body.get("meta")
+            if not isinstance(meta, dict):
+                meta = {}
+            try:
+                total = int(meta.get("total") or 0)
+            except (TypeError, ValueError):
+                total = 0
+            valid_rows = [row for row in rows if isinstance(row, dict)]
+            if len(valid_rows) != len(rows):
+                log.warning(
+                    "League %s page %s returned %s malformed non-object rows; ignored them",
+                    league_code, page, len(rows) - len(valid_rows),
                 )
-        if response is None:
-            raise RuntimeError(f"SportStatsAPI request did not complete for league {league_code}")
-        if response.status_code in (401, 403):
-            raise RuntimeError(f"SportStatsAPI rejected the configured key (HTTP {response.status_code})")
-        response.raise_for_status()
-        try:
-            body = response.json()
-        except (ValueError, requests.exceptions.JSONDecodeError) as exc:
-            raise RuntimeError(f"Invalid JSON from SportStatsAPI for league {league_code}") from exc
-        if not isinstance(body, dict):
-            raise RuntimeError(f"Unexpected SportStatsAPI response type for league {league_code}")
-        rows = body.get("data")
-        if body.get("success") is not True or not isinstance(rows, list):
-            raise RuntimeError(f"Unexpected SportStatsAPI response for league {league_code}")
-        meta = body.get("meta")
-        if not isinstance(meta, dict):
-            meta = {}
-        try:
-            total = int(meta.get("total") or len(rows))
-        except (TypeError, ValueError):
-            total = len(rows)
-        if total > len(rows):
-            log.warning(
-                "League %s has %s rows but only %s were requested; omitted overflow safely",
-                league_code, total, len(rows),
-            )
-        valid_rows = [row for row in rows if isinstance(row, dict)]
-        if len(valid_rows) != len(rows):
-            log.warning("League %s returned %s malformed non-object rows; ignored them",
-                        league_code, len(rows) - len(valid_rows))
-        return valid_rows
+            all_rows.extend(valid_rows)
+            try:
+                reported_offset = int(meta.get("offset", offset))
+            except (TypeError, ValueError):
+                reported_offset = offset
+            next_offset = reported_offset + len(rows)
+            has_more = meta.get("has_more") is True or (total > 0 and total > next_offset)
+            if not has_more:
+                if total > len(all_rows):
+                    log.warning(
+                        "League %s reports %s matches but only %s were returned across pages",
+                        league_code, total, len(all_rows),
+                    )
+                break
+            if not rows or next_offset <= offset:
+                raise RuntimeError(f"SportStatsAPI pagination stalled for league {league_code} at offset {offset}")
+            page += 1
+            if page >= 20:
+                raise RuntimeError(f"SportStatsAPI pagination exceeded 20 pages for league {league_code}")
+            offset = next_offset
+        return all_rows
 
     def rpc(
         self,
@@ -647,14 +671,17 @@ class SportStatsSync:
                     if not isinstance(raw, dict):
                         continue
                     provider_status = str(raw.get("status") or "").strip().upper()
+                    provider_status_code = str(raw.get("status_code") or "").strip().lower()
                     match_code = str(raw.get("code") or "").strip()
-                    if provider_status in {"CANC", "CAN", "CANCELLED", "ABD", "ABANDONED"} and match_code:
+                    if (provider_status in {"CANC", "CAN", "CANCELLED", "CANCELED", "ABD", "ABANDONED"}
+                        or provider_status_code in {"cancelled", "canceled", "abandoned"}) and match_code:
                         result = self.rpc("sync_sportstats_cancelled", {
                             "p_match_code": match_code,
                         }, purpose=f"ביטול משחק · {match_code} · {provider_status}")
                         log.info("Cancelled scheduled SportStatsAPI match %s: %s", match_code, result)
                         continue
-                    if provider_status in {"PST", "POSTPONED"} and match_code:
+                    if (provider_status in {"PST", "POSTPONED"}
+                        or provider_status_code in {"postponed", "postponed_fixture"}) and match_code:
                         kickoff_text = raw.get("start_at") or raw.get("start_date")
                         try:
                             new_kickoff = datetime.fromisoformat(str(kickoff_text).replace("Z", "+00:00"))
@@ -771,9 +798,25 @@ class SportStatsSync:
 
     @classmethod
     def _regular_time_score(cls, row: dict[str, Any]) -> tuple[int, int] | None:
+        # SportStatsAPI defines full_time_score as the 90-minute score;
+        # extra_time_score and penalty_score are separate fields.
+        score_text = str(row.get("full_time_score") or "")
+        match = re.fullmatch(r"\s*\[?\s*(\d+)\s*[-:]\s*(\d+)\s*\]?\s*", score_text)
+        if match:
+            return int(match.group(1)), int(match.group(2))
+
         periods = row.get("periods")
-        if isinstance(periods, dict):
-            for key in ("regular_time", "regularTime", "90", "90_min", "90_minutes", "after_90"):
+        if isinstance(periods, list):
+            for period in periods:
+                if not isinstance(period, dict):
+                    continue
+                label = str(period.get("label") or "").strip().lower()
+                if label in {"ft", "full time", "full-time", "90", "90 min", "90 minutes"}:
+                    score = cls._score_pair(period)
+                    if score is not None:
+                        return score
+        elif isinstance(periods, dict):
+            for key in ("regular_time", "regularTime", "ft", "full_time", "90", "90_min", "90_minutes", "after_90"):
                 score = cls._score_pair(periods.get(key))
                 if score is not None:
                     return score
@@ -781,25 +824,6 @@ class SportStatsSync:
             second = cls._score_pair(periods.get("2H", periods.get("second_half")))
             if first is not None and second is not None:
                 return first[0] + second[0], first[1] + second[1]
-        elif isinstance(periods, list):
-            for period in periods:
-                if not isinstance(period, dict):
-                    continue
-                label = str(period.get("type") or period.get("name") or period.get("period") or "").strip().lower()
-                if label in {"regular_time", "regular time", "90", "90 min", "90 minutes", "full time 90"}:
-                    score = cls._score_pair(period)
-                    if score is not None:
-                        return score
-            by_label = {
-                str(p.get("type") or p.get("name") or p.get("period") or "").strip().lower(): cls._score_pair(p)
-                for p in periods if isinstance(p, dict)
-            }
-            first = by_label.get("1h") or by_label.get("first_half") or by_label.get("first half")
-            second = by_label.get("2h") or by_label.get("second_half") or by_label.get("second half")
-            if first is not None and second is not None:
-                return first[0] + second[0], first[1] + second[1]
-        # A separately named regulation-time score is safe; the aggregate score
-        # on home_team/away_team may already include extra time or penalties.
         return cls._score_pair(row.get("regular_time_score"))
 
     @classmethod
@@ -807,19 +831,18 @@ class SportStatsSync:
         if not isinstance(row, dict):
             return None
         status = str(row.get("status") or "").strip().upper()
-        if status == "FT":
+        status_code = str(row.get("status_code") or "").strip().lower()
+        is_aet = status in {"AET", "AFTER OVER TIME", "AFTER OVERTIME"} or status_code in {"after_over_time", "after_overtime"}
+        is_pen = status in {"PEN", "AFTER PENALTIES", "AFTER PENALTY SHOOTOUT"} or status_code in {"after_penalties", "after_penalty_shootout"}
+        if is_aet or is_pen:
+            return cls._regular_time_score(row)
+        if status == "FT" or status in {"FINAL", "FINISHED", "FULL TIME"} or status_code == "finished":
             home = row.get("home_team")
             away = row.get("away_team")
             if isinstance(home, dict) and isinstance(away, dict):
                 score = cls._score_pair((home.get("score"), away.get("score")))
                 if score is not None:
                     return score
-            score_text = str(row.get("full_time_score") or "")
-            match = re.fullmatch(r"\s*\[\s*(\d+)\s*[-:]\s*(\d+)\s*\]\s*", score_text)
-            if match:
-                return int(match.group(1)), int(match.group(2))
-            return None
-        if status in {"AET", "PEN"}:
             return cls._regular_time_score(row)
         return None
 
@@ -884,14 +907,17 @@ class SportStatsSync:
                 if match_code not in by_code:
                     continue
                 provider_status = str(row.get("status") or "").strip().upper()
-                if provider_status in {"CANC", "CAN", "CANCELLED", "ABD", "ABANDONED"}:
+                provider_status_code = str(row.get("status_code") or "").strip().lower()
+                if (provider_status in {"CANC", "CAN", "CANCELLED", "CANCELED", "ABD", "ABANDONED"}
+                    or provider_status_code in {"cancelled", "canceled", "abandoned"}):
                     result = self.rpc("sync_sportstats_cancelled", {
                         "p_match_code": match_code,
                     }, purpose=f"ביטול משחק · {match_code} · {provider_status}")
                     confirmed += 1
                     log.info("Cancelled SportStatsAPI match %s: %s", match_code, result)
                     continue
-                if provider_status in {"PST", "POSTPONED"}:
+                if (provider_status in {"PST", "POSTPONED"}
+                    or provider_status_code in {"postponed", "postponed_fixture"}):
                     kickoff_text = row.get("start_at") or row.get("start_date")
                     try:
                         new_kickoff = datetime.fromisoformat(str(kickoff_text).replace("Z", "+00:00"))

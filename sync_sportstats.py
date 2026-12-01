@@ -723,24 +723,74 @@ class SportStatsSync:
         return hs, aws, minute, status
 
     @staticmethod
-    def final_score(row: dict[str, Any]) -> tuple[int, int] | None:
-        # Only FT is accepted: AET/PEN are intentionally excluded because
-        # settlement must use the regular-time score, not extra time/shootouts.
-        # SportStatsAPI documents soccer finality with status="FT".
-        # status_code is a cross-sport normalization field; do not require
-        # its value to be the literal "final" for a canonical soccer FT row.
-        if str(row.get("status") or "").strip().upper() != "FT":
+    def _score_pair(value: Any) -> tuple[int, int] | None:
+        if isinstance(value, (list, tuple)) and len(value) >= 2:
+            home, away = value[0], value[1]
+        elif isinstance(value, dict):
+            home = value.get("home_score", value.get("home"))
+            away = value.get("away_score", value.get("away"))
+            if isinstance(home, dict):
+                home = home.get("score")
+            if isinstance(away, dict):
+                away = away.get("score")
+        else:
             return None
-        home = row.get("home_team") or {}
-        away = row.get("away_team") or {}
-        hs, aws = home.get("score"), away.get("score")
-        if isinstance(hs, int) and isinstance(aws, int) and hs >= 0 and aws >= 0:
-            return hs, aws
-        # Fallback only to the provider's explicit full-time score string.
-        score = str(row.get("full_time_score") or "")
-        match = re.fullmatch(r"\s*\[\s*(\d+)\s*[-:]\s*(\d+)\s*\]\s*", score)
-        if match:
-            return int(match.group(1)), int(match.group(2))
+        if isinstance(home, int) and isinstance(away, int) and home >= 0 and away >= 0:
+            return home, away
+        return None
+
+    @classmethod
+    def _regular_time_score(cls, row: dict[str, Any]) -> tuple[int, int] | None:
+        periods = row.get("periods")
+        if isinstance(periods, dict):
+            for key in ("regular_time", "regularTime", "90", "90_min", "90_minutes", "after_90"):
+                score = cls._score_pair(periods.get(key))
+                if score is not None:
+                    return score
+            first = cls._score_pair(periods.get("1H", periods.get("first_half")))
+            second = cls._score_pair(periods.get("2H", periods.get("second_half")))
+            if first is not None and second is not None:
+                return first[0] + second[0], first[1] + second[1]
+        elif isinstance(periods, list):
+            for period in periods:
+                if not isinstance(period, dict):
+                    continue
+                label = str(period.get("type") or period.get("name") or period.get("period") or "").strip().lower()
+                if label in {"regular_time", "regular time", "90", "90 min", "90 minutes", "full time 90"}:
+                    score = cls._score_pair(period)
+                    if score is not None:
+                        return score
+            by_label = {
+                str(p.get("type") or p.get("name") or p.get("period") or "").strip().lower(): cls._score_pair(p)
+                for p in periods if isinstance(p, dict)
+            }
+            first = by_label.get("1h") or by_label.get("first_half") or by_label.get("first half")
+            second = by_label.get("2h") or by_label.get("second_half") or by_label.get("second half")
+            if first is not None and second is not None:
+                return first[0] + second[0], first[1] + second[1]
+        # A separately named regulation-time score is safe; the aggregate score
+        # on home_team/away_team may already include extra time or penalties.
+        return cls._score_pair(row.get("regular_time_score"))
+
+    @classmethod
+    def final_score(cls, row: dict[str, Any]) -> tuple[int, int] | None:
+        if not isinstance(row, dict):
+            return None
+        status = str(row.get("status") or "").strip().upper()
+        if status == "FT":
+            home = row.get("home_team")
+            away = row.get("away_team")
+            if isinstance(home, dict) and isinstance(away, dict):
+                score = cls._score_pair((home.get("score"), away.get("score")))
+                if score is not None:
+                    return score
+            score_text = str(row.get("full_time_score") or "")
+            match = re.fullmatch(r"\s*\[\s*(\d+)\s*[-:]\s*(\d+)\s*\]\s*", score_text)
+            if match:
+                return int(match.group(1)), int(match.group(2))
+            return None
+        if status in {"AET", "PEN"}:
+            return cls._regular_time_score(row)
         return None
 
     def sync_results(self) -> int:
@@ -803,6 +853,30 @@ class SportStatsSync:
                 match_code = str(row.get("code") or "").strip()
                 if match_code not in by_code:
                     continue
+                provider_status = str(row.get("status") or "").strip().upper()
+                if provider_status in {"CANC", "CANCELLED", "ABD", "ABANDONED"}:
+                    result = self.rpc("sync_sportstats_cancelled", {
+                        "p_match_code": match_code,
+                    }, purpose=f"ביטול משחק · {match_code} · {provider_status}")
+                    confirmed += 1
+                    log.info("Cancelled SportStatsAPI match %s: %s", match_code, result)
+                    continue
+                if provider_status in {"PST", "POSTPONED"}:
+                    kickoff_text = row.get("start_at") or row.get("start_date")
+                    try:
+                        new_kickoff = datetime.fromisoformat(str(kickoff_text).replace("Z", "+00:00"))
+                        if new_kickoff.tzinfo is None:
+                            raise ValueError("rescheduled kickoff is missing timezone")
+                    except (TypeError, ValueError):
+                        log.warning("Postponed match %s has no valid replacement kickoff", match_code)
+                        continue
+                    result = self.rpc("sync_sportstats_reschedule", {
+                        "p_match_code": match_code,
+                        "p_match_time": new_kickoff.astimezone(timezone.utc).isoformat(),
+                    }, purpose=f"דחיית משחק ועדכון מועד · {match_code}")
+                    log.info("Rescheduled SportStatsAPI match %s: %s", match_code, result)
+                    continue
+
                 score = self.final_score(row)
                 if score is not None:
                     result = self.rpc("sync_sportstats_result", {

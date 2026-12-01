@@ -1,3 +1,5 @@
+import re
+
 def split_sql(sql: str) -> list[str]:
     statements: list[str] = []
     buf: list[str] = []

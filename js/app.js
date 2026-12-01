@@ -2463,8 +2463,9 @@ function hasDuplicateSingle(existingBets, leg) {
   return existingBets.some(bet=>{
     if(bet.status!=="pending") return false;
     const items=Array.isArray(bet.bet_items)?bet.bet_items:[];
-    if(items.length>1) return false;
-    if(items.length===1) return duplicateLegKey(items[0])===target;
+    // A single is a bets row without parlay legs; even a one-leg parlay
+    // remains a different ticket type and must not trigger a Single warning.
+    if(items.length>0) return false;
     return duplicateLegKey(bet)===target;
   });
 }

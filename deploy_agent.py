@@ -202,6 +202,101 @@ def connect_database(project_ref: str, password: str):
     raise RuntimeError(last_error)
 
 
+def apply_migration_file(database_url: str, password: str, migration_path: str,
+                        version: str, name: str) -> None:
+    """Apply one reviewed additive migration and record it in Supabase history.
+
+    Unlike apply_schema(), this never executes schema.sql and therefore cannot
+    overwrite newer Production RPC definitions with an older baseline.
+    """
+    project_ref = database_url.split("//", 1)[1].split(".", 1)[0]
+    path = ROOT / migration_path
+    if not path.is_file():
+        raise RuntimeError(f"Migration file not found: {migration_path}")
+    sql = path.read_text(encoding="utf-8")
+    statements = split_sql(sql)
+    if not statements:
+        raise RuntimeError(f"Migration is empty: {migration_path}")
+    conn = connect_database(project_ref, password)
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "select statements, name from supabase_migrations.schema_migrations where version = %s",
+                    (version,),
+                )
+                applied = cur.fetchone()
+                if applied:
+                    if list(applied[0] or []) != statements or applied[1] != name:
+                        raise RuntimeError(f"Migration version {version} already exists with different content")
+                    print(f"Migration {version} is already applied; verifying Production state.")
+                else:
+                    print(f"Applying {len(statements)} statements from {migration_path}")
+                    for index, statement in enumerate(statements, start=1):
+                        try:
+                            cur.execute(statement)
+                        except Exception as exc:
+                            preview = " ".join(statement.split())[:180]
+                            raise RuntimeError(
+                                f"Migration statement {index} failed: {sanitize(str(exc))} :: {preview}"
+                            ) from exc
+                    cur.execute(
+                        """
+                        insert into supabase_migrations.schema_migrations
+                          (version, statements, name, created_by, idempotency_key, rollback)
+                        values (%s, %s, %s, %s, %s, %s)
+                        """,
+                        (version, statements, name, "github-actions", f"dmw:{version}", []),
+                    )
+
+                cur.execute(
+                    """
+                    select
+                      has_table_privilege('anon','public.profiles','select'),
+                      to_regclass('public.transactions') is not null,
+                      (select count(*) from public.games
+                        where home_team ~ '[A-Za-z]' or away_team ~ '[A-Za-z]'
+                           or nullif(trim(home_flag),'') is null
+                           or nullif(trim(away_flag),'') is null),
+                      (select count(*) from public.winner_markets wm
+                        join public.games g on g.id=wm.game_id
+                        where wm.active=true and g.status in ('finished','cancelled')),
+                      (select count(*) from public.bets
+                        where status <> 'pending' and settled_at is null),
+                      public.winner_team_match_key('H. Beer Sheva'),
+                      public.winner_team_match_key('Netanya'),
+                      public.winner_team_match_key('Sakhnin'),
+                      public.winner_team_match_key('Hull City')
+                    """
+                )
+                row = cur.fetchone()
+                anon_profiles_select, has_transactions, unresolved_team_rows, stale_markets, unsettled_bets, *keys = row
+                print(
+                    "Production verification: "
+                    f"anon_profiles_select={anon_profiles_select}, "
+                    f"transactions={has_transactions}, "
+                    f"unresolved_team_or_crest_rows={unresolved_team_rows}, "
+                    f"active_markets_on_finished_games={stale_markets}, "
+                    f"settled_bets_missing_timestamp={unsettled_bets}, "
+                    f"winner_aliases={keys}"
+                )
+                if anon_profiles_select:
+                    raise RuntimeError("Production verification failed: anon can still SELECT profiles")
+                if not has_transactions:
+                    raise RuntimeError("Production verification failed: transactions table is missing")
+                if unresolved_team_rows:
+                    raise RuntimeError("Production verification failed: English team names or missing crests remain")
+                if stale_markets:
+                    raise RuntimeError("Production verification failed: active markets remain on finished/cancelled games")
+                if unsettled_bets:
+                    raise RuntimeError("Production verification failed: settled bets are missing settled_at")
+                if keys != ["hapoelbeersheva", "maccabinetanya", "bneisakhnin", "hullcity"]:
+                    raise RuntimeError("Production verification failed: Winner aliases are incomplete")
+        print(f"Migration {version} applied and verified.")
+    finally:
+        conn.close()
+
+
 def apply_schema(database_url: str, password: str) -> None:
     project_ref = database_url.split("//", 1)[1].split(".", 1)[0]
     sql = (ROOT / "schema.sql").read_text(encoding="utf-8")

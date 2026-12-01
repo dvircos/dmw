@@ -75,7 +75,7 @@
       }
       const kickoff = kickoffISO(market.e_date, market.m_hour);
       if (!kickoff) continue;
-      const key = \`\${market.eId || ""}|\${home}|\${away}|\${kickoff}\`;
+      const key = `${market.eId || ""}|${home}|${away}|${kickoff}`;
       const old = seen.get(key) || {};
       const merged = {
         winner_event_id: market.eId ?? old.winner_event_id,
@@ -154,7 +154,7 @@
     send("WINNER_CAPTURE_STATS",{responseCount,rowCount,marketRows:rows.length,complete:[...seen.values()].filter(x=>x.home_odds!=null&&x.draw_odds!=null&&x.away_odds!=null).length,supportedMarkets:markets.length,source:String(meta.url||"").slice(0,180)});
     if(fresh.length) send("WINNER_ODDS",{matches:fresh,responseCount,complete:[...seen.values()].filter(x=>x.home_odds!=null&&x.draw_odds!=null&&x.away_odds!=null).length});
     if(markets.length) send("WINNER_MARKETS",{markets,responseCount});
-    if(!fresh.length && !markets.length) send("WINNER_DIAGNOSTIC",{status:\`נתוני משחקים נקלטו (\${rows.length} שווקים בתגובה). עד כה \${seen.size} משחקי כדורגל מלאים; לא נמצאו שווקים נתמכים בתגובה זו.\`});
+    if(!fresh.length && !markets.length) send("WINNER_DIAGNOSTIC",{status:`נתוני משחקים נקלטו (${rows.length} שווקים בתגובה). עד כה ${seen.size} משחקי כדורגל מלאים; לא נמצאו שווקים נתמכים בתגובה זו.`});
   }
 
   window.addEventListener("message",e=>{

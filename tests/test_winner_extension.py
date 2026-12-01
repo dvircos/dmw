@@ -83,7 +83,7 @@ class WinnerExtensionTests(unittest.TestCase):
 
 
     def test_migration_runner_splits_dollar_quoted_plpgsql_functions_safely(self):
-        from deploy_agent import split_sql
+        from sql_utils import split_sql
         statements = split_sql(MIGRATION.read_text(encoding="utf-8"))
         self.assertGreater(len(statements), 25)
         self.assertTrue(any("create or replace function public.import_winner_odds" in item for item in statements))

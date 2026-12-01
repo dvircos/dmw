@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 from typing import Any
 
 import requests
-from team_utils import FLAGS, flag_url, hebrew_name, normalize
+from team_utils import FLAGS, flag_url, hebrew_name, normalize, provider_team_display, provider_team_logo
 
 API_BASE = "https://api.sportstatsapi.com/api/v1"
 # Confirmed from the completed league-catalogue diagnostic; do not rescan catalogue.
@@ -251,14 +251,20 @@ UCL_LOGOS = {
 "club brugge kv": 570, "club brugge": 570, "sporting cp": 2250, "napoli": 114, "psv": 148, "psv eindhoven": 148
 }
 
-def team_display(name: str) -> str:
+def team_display(name: str, team_code: str | None = None) -> str:
+    mapped = provider_team_display(name, team_code)
+    if mapped != name or team_code in {"tak", "tow", "t33", "tbc7", "t23r", "t15g", "t2hk", "tki", "to3", "tl4", "tp", "t7g", "t5gx", "tc15", "t1l1", "t1cp", "tkc"}:
+        return mapped
     key = normalize(name)
     if key in ISRAEL_CLUB_NAMES:
         return ISRAEL_CLUB_NAMES[key]
     entry = CLUBS.get(key)
     return entry[0] if entry else hebrew_name(name)
 
-def team_logo_url(team: dict[str, Any], name: str) -> str | None:
+def team_logo_url(team: dict[str, Any], name: str, team_code: str | None = None) -> str | None:
+    provider_logo = provider_team_logo(team_code)
+    if provider_logo:
+        return provider_logo
     # Verified mappings must win over provider images: provider logos have
     # previously been assigned to the wrong club (e.g. Hull City / Liverpool).
     key = normalize(name)
@@ -324,7 +330,7 @@ def parse_match(row: dict[str, Any], league: dict[str, str]) -> dict[str, Any] |
         if normalize(home_name) == normalize(away_name):
             log.error("Rejected fixture %s: home and away provider names are identical (%s)", code, home_name)
             return None
-        home_display, away_display = team_display(home_name), team_display(away_name)
+        home_display, away_display = team_display(home_name, home_code), team_display(away_name, away_code)
         if normalize(home_display) == normalize(away_display):
             log.error("Rejected fixture %s: translated home/away names collide (%s)", code, home_display)
             return None
@@ -336,8 +342,8 @@ def parse_match(row: dict[str, Any], league: dict[str, str]) -> dict[str, Any] |
         "league_name": str(row.get("league_name") or league["name"]),
         "home_name": home_name,
         "away_name": away_name,
-        "home_display": team_display(home_name),
-        "away_display": team_display(away_name),
+        "home_display": team_display(home_name, home_code),
+        "away_display": team_display(away_name, away_code),
         "home_code": home_code,
         "away_code": away_code,
         "kickoff": kickoff.astimezone(timezone.utc).isoformat(),
@@ -599,10 +605,10 @@ class SportStatsSync:
                     "p_away_team_code": match["away_code"],
                     "p_api_home_name": home,
                     "p_api_away_name": away,
-                    "p_home_team": team_display(home),
-                    "p_away_team": team_display(away),
-                    "p_home_flag": team_logo_url(raw.get("home_team") or {}, home),
-                    "p_away_flag": team_logo_url(raw.get("away_team") or {}, away),
+                    "p_home_team": team_display(home, match["home_code"]),
+                    "p_away_team": team_display(away, match["away_code"]),
+                    "p_home_flag": team_logo_url(raw.get("home_team") or {}, home, match["home_code"]),
+                    "p_away_flag": team_logo_url(raw.get("away_team") or {}, away, match["away_code"]),
                     "p_match_time": match["kickoff"],
                     "p_round_name": f"{label}|{match['league_name']}",
                 }, purpose=f"שמירת משחק בלוח · {team_display(home)} נגד {team_display(away)}")

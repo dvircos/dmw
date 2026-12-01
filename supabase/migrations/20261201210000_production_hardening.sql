@@ -27,6 +27,13 @@ create trigger bets_set_settled_at
 before update of status on public.bets
 for each row execute function public.set_bet_settled_at();
 
+update public.bets b
+set settled_at = coalesce(g.finished_at, now())
+from public.games g
+where b.game_id = g.id
+  and b.status <> 'pending'
+  and b.settled_at is null;
+
 update public.bets
 set settled_at = now()
 where status <> 'pending'
@@ -556,7 +563,8 @@ begin
       v_desc := nullif(trim(item->>'desc'), '');
       v_source_id := nullif(item->>'mId', '');
       v_date_text := coalesce(item->>'e_date', '');
-      v_hhmm := lpad(coalesce(item->>'m_hour', ''), 4, '0');
+      if nullif(trim(item->>'m_hour'),'') is null then continue; end if;
+      v_hhmm := lpad(trim(item->>'m_hour'), 4, '0');
       if v_desc is null or v_source_id is null
         or v_date_text !~ '^[0-9]{6}$'
         or v_hhmm !~ '^[0-2][0-9][0-5][0-9]$'
@@ -658,7 +666,11 @@ begin
     ) mapped
     where mapped.selection is not null and mapped.price between 1.01 and 999.99;
 
-    if v_outcomes is null or jsonb_array_length(v_outcomes) < 2 then continue; end if;
+    if v_outcomes is null
+      or (v_market_key = 'handicap_ft' and jsonb_array_length(v_outcomes) < 3)
+      or (v_market_key <> 'handicap_ft' and jsonb_array_length(v_outcomes) < 2) then
+      continue;
+    end if;
     v_processed := v_processed + 1;
     insert into public.market_display_settings(market_key,label,enabled)
     values(v_market_key,v_market_label,true)
@@ -965,6 +977,9 @@ begin
   if not found then return jsonb_build_object('matched',false,'match_code',p_match_code); end if;
   if v_game.status='cancelled' and coalesce(v_game.result_confirmed,false) then
     return jsonb_build_object('matched',true,'already_cancelled',true,'game_id',v_game.id);
+  end if;
+  if v_game.status='finished' and coalesce(v_game.result_confirmed,false) then
+    return jsonb_build_object('matched',true,'ignored',true,'reason','already_finished','game_id',v_game.id);
   end if;
   update public.games
   set status='cancelled',result_confirmed=true,finished_at=coalesce(finished_at,now())

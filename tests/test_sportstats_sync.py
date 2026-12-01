@@ -173,13 +173,18 @@ class SportStatsParsingTests(unittest.TestCase):
         sync.api_key = "test-key"
         sync.session = None
         sync.rpc = Mock(return_value=True)
-        sync._request = Mock(side_effect=[
+        responses = [
             Response([{"id": n} for n in range(100)], 150, 0, True),
             Response([{"id": n} for n in range(100, 150)], 150, 100, False),
-        ])
+        ]
+        offsets = []
+        def request(*args, **kwargs):
+            offsets.append(kwargs["params"]["offset"])
+            return responses.pop(0)
+        sync._request = Mock(side_effect=request)
         rows = sync.fetch_league("l30", "2026-12-01", "2026-12-07")
         self.assertEqual(len(rows), 150)
-        self.assertEqual([call.kwargs["params"]["offset"] for call in sync._request.call_args_list], [0, 100])
+        self.assertEqual(offsets, [0, 100])
         sync.rpc.assert_called_once()
 
     def test_fetch_league_honors_retry_after_for_rate_limits(self):

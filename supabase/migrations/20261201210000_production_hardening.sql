@@ -329,7 +329,7 @@ as $$
     when k in ('hull','hullcity','האל','האלסיטי') then 'hullcity'
     when k in ('aek','aekathens','אאקאתונה','אאקאתינא') then 'aekathens'
     when k in ('clubbrugge','clubbruggekv','קלאברוז','קלאברוזקב') then 'clubbrugge'
-    when k in ('deportivolacoruna','deportivodelacoruna','depor','דפורטיבולהקורוניה') then 'deportivolacoruna'
+    when k in ('depacoruna','deportivolacoruna','deportivodelacoruna','depor','דפורטיבולהקורוניה') then 'deportivolacoruna'
     when k in ('feyenoord','פיינורד') then 'feyenoord'
     when k in ('galatasaray','גלאטסראיי','גלאטסראי') then 'galatasaray'
     when k in ('napoli','נאפולי') then 'napoli'
@@ -469,12 +469,19 @@ begin
     end if;
   end loop;
 
-  update public.winner_odds_import_runs set payload = null where payload is not null;
   insert into public.winner_odds_import_runs(
     received, processed, matched, updated, unmatched, unmatched_samples, payload
   ) values (
     v_received, v_valid, v_matched, v_updated, v_unmatched, v_unmatched_samples, p_matches
   );
+  update public.winner_odds_import_runs
+  set payload = null
+  where payload is not null
+    and id not in (
+      select id from public.winner_odds_import_runs
+      order by created_at desc, id desc
+      limit 24
+    );
 
   return jsonb_build_object(
     'received', v_received, 'processed', v_valid, 'matched', v_matched,
@@ -831,7 +838,7 @@ declare
 begin
   if new.status <> 'cancelled'
     or not coalesce(new.result_confirmed,false)
-    or old.status = 'cancelled' then
+    or (old.status = 'cancelled' and coalesce(old.result_confirmed,false)) then
     return new;
   end if;
 

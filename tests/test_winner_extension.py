@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-MIGRATION = ROOT / "supabase" / "migrations" / "20261201210000_production_hardening.sql"
+MIGRATION = ROOT / "supabase" / "migrations" / "20261201210416_production_hardening.sql"
 EXT = ROOT / "winner-extension"
 
 
@@ -92,7 +92,7 @@ class WinnerExtensionTests(unittest.TestCase):
     def test_schema_workflow_never_reapplies_baseline_schema(self):
         workflow = (ROOT / ".github" / "workflows" / "apply-schema.yml").read_text(encoding="utf-8")
         self.assertIn("apply_migration_file", workflow)
-        self.assertIn("20261201210000", workflow)
+        self.assertIn("20261201210416", workflow)
         self.assertNotIn("apply_schema(", workflow)
         self.assertNotIn("schema.sql", workflow)
 

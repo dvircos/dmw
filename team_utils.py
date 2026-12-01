@@ -144,3 +144,35 @@ def flag_url(name: str, logo: str | None) -> str:
     if logo and logo.startswith("https://"):
         return logo
     return "https://flagcdn.com/w80/un.png"
+
+
+# Stable SportStatsAPI team codes are preferred over provider display names.
+# These values were verified against the live games table and current crest map.
+PROVIDER_TEAMS = {
+    "tak": ("א.א.ק. אתונה", "https://a.espncdn.com/i/teamlogos/soccer/500/887.png"),
+    "tow": ("רומא", "https://a.espncdn.com/i/teamlogos/soccer/500/104.png"),
+    "t33": ("באיירן מינכן", "https://a.espncdn.com/i/teamlogos/soccer/500/132.png"),
+    "tbc7": ("קלאב ברוז׳", "https://a.espncdn.com/i/teamlogos/soccer/500/570.png"),
+    "t23r": ("דפורטיבו לה קורוניה", "https://scdn.ovixia.app/images/scn1tr4b/production/cd0e5ce07f9273bd8276e3bb269addaff65037c9-1080x1080.svg"),
+    "t15g": ("פיינורד", "https://a.espncdn.com/i/teamlogos/soccer/500/142.png"),
+    "t2hk": ("גלאטסראיי", "https://a.espncdn.com/i/teamlogos/soccer/500/432.png"),
+    "tki": ("הפועל באר שבע", "https://assets.footylogos.com/logos/hapoel-beer-sheva/hapoel-beer-sheva-logo-footylogos.svg"),
+    "to3": ("נאפולי", "https://a.espncdn.com/i/teamlogos/soccer/500/114.png"),
+    "tl4": ("מכבי נתניה", "https://assets.footylogos.com/logos/maccabi-netanya/maccabi-netanya-logo-footylogos.svg"),
+    "tp": ("פריז סן ז׳רמן", "https://a.espncdn.com/i/teamlogos/soccer/500/160.png"),
+    "t7g": ("ר.ב. לייפציג", "https://a.espncdn.com/i/teamlogos/soccer/500/11420.png"),
+    "t5gx": ("סבאח באקו", "https://a.espncdn.com/i/teamlogos/soccer/500/21922.png"),
+    "tc15": ("סלביה פראג", "https://a.espncdn.com/i/teamlogos/soccer/500/494.png"),
+    "t1l1": ("ספורטינג ליסבון", "https://a.espncdn.com/i/teamlogos/soccer/500/2250.png"),
+    "t1cp": ("ויקינג", "https://a.espncdn.com/i/teamlogos/soccer/500/510.png"),
+    "tkc": ("בני סכנין", "https://assets.footylogos.com/logos/ihud-bnei-sakhnin/ihud-bnei-sakhnin-logo-footylogos.svg"),
+}
+
+def provider_team_display(name: str, provider_code: str | None = None) -> str:
+    mapped = PROVIDER_TEAMS.get(str(provider_code or "").strip().lower())
+    return mapped[0] if mapped else hebrew_name(name)
+
+def provider_team_logo(provider_code: str | None) -> str | None:
+    mapped = PROVIDER_TEAMS.get(str(provider_code or "").strip().lower())
+    return mapped[1] if mapped else None
+

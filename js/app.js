@@ -113,7 +113,12 @@ function flag(url) {
   img.alt = "";
   img.className = "h-8 w-8 rounded-full bg-white/10 object-cover";
   img.referrerPolicy = "no-referrer";
-  if (typeof url === "string" && url.startsWith("https://")) img.src = url;
+  const fallback = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23334155'/%3E%3Cpath d='M32 12 38 25 52 27 42 37 44 51 32 44 20 51 22 37 12 27 26 25Z' fill='%2394a3b8'/%3E%3C/svg%3E";
+  img.onerror = () => {
+    img.onerror = null;
+    img.src = fallback;
+  };
+  img.src = typeof url === "string" && url.startsWith("https://") ? url : fallback;
   return img;
 }
 
@@ -295,11 +300,14 @@ function showTournamentResultAnnouncement() {
   document.body.append(overlay);
 }
 async function refreshTournamentNotifications() {
-  if(!state.user)return;
+  const userId=state.user?.id;
+  if(!userId)return;
   const results=await supabase.rpc("tournament_unseen_results");
+  if(state.user?.id!==userId)return;
   if(results.error){console.warn("Tournament result notifications unavailable",results.error);}
   else state.unseenTournamentResults=Array.isArray(results.data)?results.data:[];
   const {data,error}=await supabase.rpc("tournament_list");
+  if(state.user?.id!==userId)return;
   if(error){console.warn("Tournament notifications unavailable",error);if(state.unseenTournamentResults.length)showTournamentResultAnnouncement();return;}
   const seen=readSeenTournamentIds();
   state.unseenTournaments=(Array.isArray(data)?data:[]).filter(t=>t.status==="open"&&!seen.has(String(t.id)));
@@ -1290,12 +1298,15 @@ function updatePayout() {
 }
 
 async function refreshGames() {
+  const userId=state.user?.id;
+  if(!userId) return;
   const [gamesResult, archiveResult, marketsResult, settingsResult] = await Promise.all([
     supabase.from("games").select("*").in("status", ["upcoming", "live"]).order("match_time", { ascending: true }).limit(200),
     supabase.from("games").select("*").in("status", ["finished", "cancelled"]).order("match_time", { ascending: false }).range(0, 49),
     supabase.from("winner_markets").select("id,game_id,market_key,market_label,line,outcomes,active").eq("active", true),
     supabase.rpc("get_market_display_settings")
   ]);
+  if(state.user?.id!==userId) return;
   if (gamesResult.error) {
     toast(cleanError(gamesResult.error), "error");
     return;
@@ -1317,13 +1328,15 @@ async function refreshGames() {
 }
 
 async function refreshBets() {
-  if (!state.user) return;
+  const userId=state.user?.id;
+  if (!userId) return;
   const { data, error } = await supabase
     .from("bets")
     .select("id, bet_selection, bet_amount, odds, potential_payout, status, game_id, market_id, market_key, market_label, market_selection, market_outcome_label, market_line, games(home_team, away_team, status, home_score, away_score, match_time, finished_at, home_odds, draw_odds, away_odds), bet_items(game_id, bet_selection, odds, status, market_id, market_key, market_selection, market_label, market_outcome_label, market_line, games(home_team, away_team, status, home_score, away_score, match_time, finished_at, home_odds, draw_odds, away_odds))")
     .eq("user_id", state.user.id)
     .order("id", { ascending: false })
     .limit(1000);
+  if(state.user?.id!==userId) return;
   if (error) {
     toast(cleanError(error), "error");
     return;
@@ -1342,13 +1355,17 @@ async function refreshBets() {
 }
 
 async function refreshBoard() {
+  const userId=state.user?.id;
+  if(!userId) return;
   const { data: groups, error: groupsError } = await supabase.rpc("groups_list");
+  if(state.user?.id!==userId) return;
   if (groupsError) { toast(cleanError(groupsError),"error"); return; }
   state.groups = Array.isArray(groups) ? groups : [];
   if (!state.groups.some((group) => group.id === state.activeGroupId && group.is_member)) {
     state.activeGroupId = "00000000-0000-0000-0000-000000000001";
   }
   const { data, error } = await supabase.rpc("groups_leaderboard", { p_group_id: state.activeGroupId });
+  if(state.user?.id!==userId) return;
   if (error) { toast(cleanError(error),"error"); return; }
   state.board = Array.isArray(data) ? data : [];
   renderBoard();
@@ -2132,7 +2149,9 @@ async function refreshAdmin() {
 }
 
 async function renderStats() {
-  const root=$("personal-stats"), request=++state.statsRequest;
+  const root=$("personal-stats");
+  if (!root || !state.user) return;
+  const request=++state.statsRequest;
   root.replaceChildren();
   const loading=document.createElement("p");
   loading.className="rounded-2xl bg-panel p-6 text-center text-sm text-mist";
@@ -2200,7 +2219,10 @@ async function renderStats() {
 }
 
 async function refreshProfile() {
-  const { data, error } = await supabase.from("profiles").select("username, balance, is_deleted").eq("id", state.user.id).single();
+  const userId=state.user?.id;
+  if(!userId) return;
+  const { data, error } = await supabase.from("profiles").select("username, balance, is_deleted").eq("id", userId).single();
+  if(state.user?.id!==userId) return;
   if (error) {
     toast(cleanError(error), "error");
     return;
@@ -2211,15 +2233,18 @@ async function refreshProfile() {
 }
 
 async function refreshAll() {
-  if (state.refreshing) return;
+  const userId=state.user?.id;
+  if(!userId || state.refreshing) return;
   state.refreshing = true;
   const button = $("refresh");
   if (button) button.disabled = true;
   try {
     await Promise.all([refreshProfile(), refreshGames(), refreshBets(), refreshBoard()]);
   } finally {
-    state.refreshing = false;
-    if (button) button.disabled = false;
+    if(state.user?.id===userId) {
+      state.refreshing = false;
+      if (button) button.disabled = false;
+    }
   }
 }
 
@@ -2257,18 +2282,23 @@ function subscribe() {
     .subscribe();
 }
 
+let authGeneration = 0;
+
 async function enterApp(session) {
   if (state.user?.id === session.user.id) return;
+  const generation=++authGeneration;
   state.user = session.user;
   state.settledBadgeInitialized = false;
   state.archiveGames = [];
   state.archiveOffset = 0;
   state.archiveHasMore = false;
-  $("auth-view").classList.add("hidden");
-  $("app-view").classList.remove("hidden");
+  $("app-view").classList.add("hidden");
+  $("auth-view").classList.remove("hidden");
   const ensured = await supabase.rpc("ensure_profile");
+  if(generation!==authGeneration || state.user?.id!==session.user.id) return;
   if (ensured.error) toast(cleanError(ensured.error), "error");
   const adminCheck = await supabase.rpc("admin_is_admin");
+  if(generation!==authGeneration || state.user?.id!==session.user.id) return;
   state.isAdmin = !adminCheck.error && adminCheck.data === true;
   $("admin-nav").classList.toggle("hidden", !state.isAdmin);
   $("admin-nav").classList.toggle("flex", state.isAdmin);
@@ -2284,12 +2314,17 @@ async function enterApp(session) {
     else toast("הצטרפת לקבוצה בהצלחה");
   }
   await refreshAll();
+  if(generation!==authGeneration || state.user?.id!==session.user.id) return;
   await refreshTournamentNotifications();
+  if(generation!==authGeneration || state.user?.id!==session.user.id) return;
   subscribe();
+  $("auth-view").classList.add("hidden");
+  $("app-view").classList.remove("hidden");
   if (!state.clock) state.clock = setInterval(() => { if (state.tab === "games") renderGames(); }, 30000);
 }
 
 function leaveApp() {
+  authGeneration++;
   if (state.channel) supabase.removeChannel(state.channel);
   if (state.clock) clearInterval(state.clock);
   state.clock = null;
@@ -2304,7 +2339,26 @@ function leaveApp() {
   state.archiveGames = [];
   state.archiveOffset = 0;
   state.archiveHasMore = false;
+  state.archiveLoading = false;
+  state.games = [];
+  state.gameMarkets = [];
+  state.bets = [];
+  state.board = [];
+  state.groups = [];
+  state.balance = 0;
+  setBalance(0);
+  $("hello").textContent = "";
+  state.activeGroupId = "00000000-0000-0000-0000-000000000001";
+  state.adminSection = "home";
+  state.gameView = "active";
+  state.submitting = false;
+  state.selected = null;
+  state.expandedGameId = null;
+  state.expandedMarketKey = null;
+  state.adminSelectedUserId = null;
   state.isAdmin = false;
+  state.refreshing = false;
+  state.statsRequest++;
   $("admin-nav").classList.add("hidden");
   state.slip = [];
   state.slipOpen = false;
@@ -2382,6 +2436,57 @@ function roundMoney(value) {
   return Math.round(Number(value) * 100) / 100;
 }
 
+function duplicateLegKey(leg) {
+  const gameId=Number(leg?.game_id ?? leg?.gameId);
+  const marketId=leg?.market_id ?? leg?.marketId ?? null;
+  const selection=marketId
+    ? (leg?.market_selection ?? leg?.marketSelection ?? "")
+    : (leg?.bet_selection ?? leg?.selection ?? "");
+  return `${gameId}|${marketId == null ? "" : Number(marketId)}|${String(selection)}`;
+}
+
+async function loadPendingBetsForDuplicateCheck() {
+  if (!state.user) return [];
+  const rows=[];
+  const pageSize=500;
+  for(let offset=0;;offset+=pageSize) {
+    const {data,error}=await supabase.from("bets")
+      .select("id,game_id,bet_selection,market_id,market_selection,status,bet_items(game_id,bet_selection,market_id,market_selection,status)")
+      .eq("user_id",state.user.id)
+      .eq("status","pending")
+      .order("id",{ascending:false})
+      .range(offset,offset+pageSize-1);
+    if(error) throw error;
+    const page=Array.isArray(data)?data:[];
+    rows.push(...page);
+    if(page.length<pageSize) break;
+  }
+  return rows;
+}
+
+function hasDuplicateSingle(existingBets, leg) {
+  const target=duplicateLegKey(leg);
+  return existingBets.some(bet=>{
+    if(bet.status!=="pending") return false;
+    const items=Array.isArray(bet.bet_items)?bet.bet_items:[];
+    // A single is a bets row without parlay legs; even a one-leg parlay
+    // remains a different ticket type and must not trigger a Single warning.
+    if(items.length>0) return false;
+    return duplicateLegKey(bet)===target;
+  });
+}
+
+function hasDuplicateParlay(existingBets, legs) {
+  const target=legs.map(duplicateLegKey).sort();
+  return existingBets.some(bet=>{
+    if(bet.status!=="pending") return false;
+    const items=Array.isArray(bet.bet_items)?bet.bet_items:[];
+    if(items.length!==target.length) return false;
+    const existing=items.map(duplicateLegKey).sort();
+    return existing.every((key,index)=>key===target[index]);
+  });
+}
+
 async function submitTicket(legs, amount) {
   const { data, error } = await supabase.rpc("place_parlay", {
     p_legs: legs.map((leg) => leg.marketId
@@ -2406,6 +2511,16 @@ async function placeSlip() {
   const needed = tickets.reduce((sum, ticket) => sum + ticket.amount, 0);
   if (roundMoney(needed) > state.balance) {
     toast("יתרה לא מספיקה", "error");
+    return;
+  }
+  try {
+    const pending=await loadPendingBetsForDuplicateCheck();
+    const duplicate=tickets.some(ticket=>combined
+      ? hasDuplicateParlay(pending,ticket.legs)
+      : hasDuplicateSingle(pending,ticket.legs[0]));
+    if(duplicate && !window.confirm("קיים הימור זהה לחלוטין. האם ברצונך להמשיך?")) return;
+  } catch(error) {
+    toast("לא ניתן לבדוק אם קיים הימור זהה: "+cleanError(error), "error");
     return;
   }
   state.submitting = true;
@@ -2446,6 +2561,18 @@ async function placeBet() {
   if (rounded > available) {
     toast("יתרה לא מספיקה", "error");
     return;
+  }
+  if(!state.selected.betId) {
+    try {
+      const pending=await loadPendingBetsForDuplicateCheck();
+      const leg=state.selected.marketId
+        ? {gameId:state.selected.id,marketId:state.selected.marketId,marketSelection:state.selected.marketSelection}
+        : {gameId:state.selected.id,selection:state.selected.selection};
+      if(hasDuplicateSingle(pending,leg) && !window.confirm("קיים הימור זהה לחלוטין. האם ברצונך להמשיך?")) return;
+    } catch(error) {
+      toast("לא ניתן לבדוק אם קיים הימור זהה: "+cleanError(error), "error");
+      return;
+    }
   }
   state.submitting = true;
   $("sheet-confirm").disabled = true;

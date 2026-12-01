@@ -18,6 +18,7 @@ import uuid
 import zlib
 from base64 import b64encode
 from pathlib import Path
+from sql_utils import split_sql
 
 import psycopg2
 import requests
@@ -43,70 +44,6 @@ def sanitize(text: str) -> str:
         if value:
             cleaned = cleaned.replace(value, "***")
     return cleaned
-
-
-def split_sql(sql: str) -> list[str]:
-    statements: list[str] = []
-    buf: list[str] = []
-    i = 0
-    n = len(sql)
-    while i < n:
-        ch = sql[i]
-        if ch == "-" and i + 1 < n and sql[i + 1] == "-":
-            while i < n and sql[i] != "\n":
-                buf.append(sql[i])
-                i += 1
-            continue
-        if ch == "/" and i + 1 < n and sql[i + 1] == "*":
-            end = sql.find("*/", i + 2)
-            if end < 0:
-                raise RuntimeError("unterminated block comment")
-            buf.append(sql[i : end + 2])
-            i = end + 2
-            continue
-        if ch == "'":
-            buf.append(ch)
-            i += 1
-            while i < n:
-                buf.append(sql[i])
-                if sql[i] == "'":
-                    if i + 1 < n and sql[i + 1] == "'":
-                        buf.append(sql[i + 1])
-                        i += 2
-                        continue
-                    i += 1
-                    break
-                i += 1
-            continue
-        if ch == "$":
-            match = re.match(r"\$[A-Za-z0-9_]*\$", sql[i:])
-            if match:
-                tag = match.group(0)
-                end = sql.find(tag, i + len(tag))
-                if end < 0:
-                    raise RuntimeError("unterminated dollar quote")
-                buf.append(sql[i : end + len(tag)])
-                i = end + len(tag)
-                continue
-        if ch == ";":
-            statement = "".join(buf).strip()
-            if meaningful(statement):
-                statements.append(statement)
-            buf = []
-            i += 1
-            continue
-        buf.append(ch)
-        i += 1
-    tail = "".join(buf).strip()
-    if meaningful(tail):
-        statements.append(tail)
-    return statements
-
-
-def meaningful(statement: str) -> bool:
-    without_block = re.sub(r"/\*.*?\*/", "", statement, flags=re.S)
-    without_line = re.sub(r"--.*?$", "", without_block, flags=re.M)
-    return bool(without_line.strip())
 
 
 def write_png(path: Path, size: int) -> None:
@@ -200,6 +137,127 @@ def connect_database(project_ref: str, password: str):
             last_error = f"{host}: {exc.__class__.__name__}: {sanitize(str(exc))[:220]}"
             print(f"Skipped database host {host} ({exc.__class__.__name__})")
     raise RuntimeError(last_error)
+
+
+def apply_migration_file(database_url: str, password: str, migration_path: str,
+                        version: str, name: str) -> None:
+    """Apply one reviewed additive migration and record it in Supabase history.
+
+    Unlike apply_schema(), this never executes schema.sql and therefore cannot
+    overwrite newer Production RPC definitions with an older baseline.
+    """
+    project_ref = database_url.split("//", 1)[1].split(".", 1)[0]
+    path = ROOT / migration_path
+    if not path.is_file():
+        raise RuntimeError(f"Migration file not found: {migration_path}")
+    sql = path.read_text(encoding="utf-8")
+    statements = split_sql(sql)
+    if not statements:
+        raise RuntimeError(f"Migration is empty: {migration_path}")
+    conn = connect_database(project_ref, password)
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "select statements, name from supabase_migrations.schema_migrations where version = %s",
+                    (version,),
+                )
+                applied = cur.fetchone()
+                if applied:
+                    stored_statements = list(applied[0] or [])
+                    same_content = (
+                        stored_statements == statements
+                        or (len(stored_statements) == 1 and stored_statements[0].strip() == sql.strip())
+                    )
+                    if not same_content or applied[1] != name:
+                        raise RuntimeError(f"Migration version {version} already exists with different content")
+                    print(f"Migration {version} is already applied; verifying Production state.")
+                else:
+                    print(f"Applying {len(statements)} statements from {migration_path}")
+                    for index, statement in enumerate(statements, start=1):
+                        try:
+                            cur.execute(statement)
+                        except Exception as exc:
+                            preview = " ".join(statement.split())[:180]
+                            raise RuntimeError(
+                                f"Migration statement {index} failed: {sanitize(str(exc))} :: {preview}"
+                            ) from exc
+                    cur.execute(
+                        """
+                        insert into supabase_migrations.schema_migrations
+                          (version, statements, name, created_by, idempotency_key, rollback)
+                        values (%s, %s, %s, %s, %s, %s)
+                        """,
+                        (version, statements, name, "github-actions", f"dmw:{version}", []),
+                    )
+
+                cur.execute(
+                    """
+                    select
+                      has_table_privilege('anon','public.profiles','select'),
+                      has_table_privilege('authenticated','public.profiles','select'),
+                      to_regclass('public.transactions') is not null,
+                      (select relrowsecurity from pg_class where oid='public.transactions'::regclass),
+                      (select count(*)=2 from information_schema.columns
+                        where table_schema='public' and table_name='games'
+                          and column_name in ('odds_source','odds_fetched_at')),
+                      (select count(*)=2 from information_schema.columns
+                        where table_schema='public' and table_name='bets'
+                          and column_name in ('created_at','settled_at')),
+                      exists(select 1 from pg_trigger where tgname='profiles_balance_ledger' and not tgisinternal),
+                      (select count(*) from public.games
+                        where home_team ~ '[A-Za-z]' or away_team ~ '[A-Za-z]'
+                           or nullif(trim(home_flag),'') is null
+                           or nullif(trim(away_flag),'') is null),
+                      (select count(*) from public.winner_markets wm
+                        join public.games g on g.id=wm.game_id
+                        where wm.active=true and g.status in ('finished','cancelled')
+                          and coalesce(g.result_confirmed,false)=true),
+                      (select count(*) from public.bets
+                        where status <> 'pending' and settled_at is null),
+                      public.winner_team_match_key('H. Beer Sheva'),
+                      public.winner_team_match_key('Netanya'),
+                      public.winner_team_match_key('Sakhnin'),
+                      public.winner_team_match_key('Hull City')
+                    """
+                )
+                row = cur.fetchone()
+                (anon_profiles_select, authenticated_profiles_select, has_transactions,
+                 transactions_rls, has_odds_columns, has_bet_timestamps, ledger_trigger,
+                 unresolved_team_rows, stale_markets, unsettled_bets, *keys) = row
+                print(
+                    "Production verification: "
+                    f"anon_profiles_select={anon_profiles_select}, "
+                    f"authenticated_profiles_select={authenticated_profiles_select}, "
+                    f"transactions={has_transactions}, transactions_rls={transactions_rls}, "
+                    f"odds_columns={has_odds_columns}, bet_timestamps={has_bet_timestamps}, "
+                    f"ledger_trigger={ledger_trigger}, "
+                    f"unresolved_team_or_crest_rows={unresolved_team_rows}, "
+                    f"active_markets_on_finished_games={stale_markets}, "
+                    f"settled_bets_missing_timestamp={unsettled_bets}, "
+                    f"winner_aliases={keys}"
+                )
+                if anon_profiles_select:
+                    raise RuntimeError("Production verification failed: anon can still SELECT profiles")
+                if not authenticated_profiles_select:
+                    raise RuntimeError("Production verification failed: authenticated profile SELECT grant is missing")
+                if not has_transactions or not transactions_rls or not ledger_trigger:
+                    raise RuntimeError("Production verification failed: transactions ledger is incomplete")
+                if not has_odds_columns:
+                    raise RuntimeError("Production verification failed: game odds provenance columns are missing")
+                if not has_bet_timestamps:
+                    raise RuntimeError("Production verification failed: bet timestamps are missing")
+                if unresolved_team_rows:
+                    raise RuntimeError("Production verification failed: English team names or missing crests remain")
+                if stale_markets:
+                    raise RuntimeError("Production verification failed: active markets remain on finished/cancelled games")
+                if unsettled_bets:
+                    raise RuntimeError("Production verification failed: settled bets are missing settled_at")
+                if keys != ["hapoelbeersheva", "maccabinetanya", "bneisakhnin", "hullcity"]:
+                    raise RuntimeError("Production verification failed: Winner aliases are incomplete")
+        print(f"Migration {version} applied and verified.")
+    finally:
+        conn.close()
 
 
 def apply_schema(database_url: str, password: str) -> None:

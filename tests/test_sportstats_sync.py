@@ -1,5 +1,6 @@
 import unittest
 from datetime import datetime, timezone
+from unittest.mock import Mock
 
 from sync_sportstats import LEAGUES, SportStatsSync, parse_match
 
@@ -84,6 +85,12 @@ class SportStatsParsingTests(unittest.TestCase):
         self.assertEqual(team_display("Hapoel Beer Sheva"), "הפועל באר שבע")
         self.assertEqual(team_display("Ihoud Bnei Sakhnin FC"), "בני סכנין")
         self.assertEqual(team_display("Sakhnin"), "בני סכנין")
+        self.assertEqual(team_display("H. Beer Sheva"), "הפועל באר שבע")
+        self.assertEqual(team_display("Netanya"), "מכבי נתניה")
+        self.assertEqual(team_display("Hull City"), "האל סיטי")
+        self.assertEqual(team_logo_url({}, "H. Beer Sheva"), ISRAEL_CLUB_LOGOS["h beer sheva"])
+        self.assertEqual(team_logo_url({}, "Netanya"), ISRAEL_CLUB_LOGOS["netanya"])
+        self.assertEqual(team_logo_url({}, "Hull City"), "https://crests.football-data.org/322.png")
         self.assertEqual(team_display("Ironi Kiryat Shmona FC"), "עירוני קריית שמונה")
         self.assertEqual(team_display("Hapoel Ramat Gan Givatayim"), "הפועל רמת גן")
         self.assertEqual(team_display("Hap. Ramat Gan"), "הפועל רמת גן")
@@ -119,6 +126,88 @@ class SportStatsParsingTests(unittest.TestCase):
         }
         self.assertEqual(SportStatsSync.final_score(row), (0, 1))
 
+
+    def test_aet_and_penalties_use_sportstatsapi_90_minute_full_time_score(self):
+        aet = {
+            "status": "After Over Time", "status_code": "finished",
+            "home_team": {"score": 3}, "away_team": {"score": 2},
+            "full_time_score": "1-1",
+            "extra_time_score": "3-2",
+            "periods": [
+                {"period": "1", "label": "1st Half", "home": 1, "away": 0, "cumulative": False},
+                {"period": "2", "label": "FT", "home": 1, "away": 1, "cumulative": True},
+                {"period": "3", "label": "ET", "home": 3, "away": 2, "cumulative": True},
+            ],
+        }
+        penalties = {
+            "status": "After Penalties", "status_code": "after_penalties",
+            "home_team": {"score": 5}, "away_team": {"score": 4},
+            "full_time_score": "[0-0]",
+            "extra_time_score": "1-0",
+            "penalty_score": "5-4",
+            "periods": [
+                {"period": "2", "label": "FT", "home": 0, "away": 0, "cumulative": True},
+                {"period": "3", "label": "ET", "home": 1, "away": 0, "cumulative": True},
+            ],
+        }
+        self.assertEqual(SportStatsSync.final_score(aet), (1, 1))
+        self.assertEqual(SportStatsSync.final_score(penalties), (0, 0))
+        self.assertIsNone(SportStatsSync.final_score({
+            "status": "AET", "home_team": {"score": 3}, "away_team": {"score": 2},
+            "periods": [{"period": "3", "label": "ET", "home": 3, "away": 2, "cumulative": True}],
+        }))
+
+    def test_fetch_league_paginates_using_provider_offset_metadata(self):
+        class Response:
+            status_code = 200
+            headers = {}
+            def __init__(self, rows, total, offset, has_more):
+                self.rows, self.total, self.offset, self.has_more = rows, total, offset, has_more
+            def raise_for_status(self):
+                return None
+            def json(self):
+                return {"success": True, "data": self.rows,
+                        "meta": {"total": self.total, "offset": self.offset, "has_more": self.has_more}}
+
+        sync = SportStatsSync.__new__(SportStatsSync)
+        sync.api_key = "test-key"
+        sync.session = None
+        sync.rpc = Mock(return_value=True)
+        responses = [
+            Response([{"id": n} for n in range(100)], 150, 0, True),
+            Response([{"id": n} for n in range(100, 150)], 150, 100, False),
+        ]
+        offsets = []
+        def request(*args, **kwargs):
+            offsets.append(kwargs["params"]["offset"])
+            return responses.pop(0)
+        sync._request = Mock(side_effect=request)
+        rows = sync.fetch_league("l30", "2026-12-01", "2026-12-07")
+        self.assertEqual(len(rows), 150)
+        self.assertEqual(offsets, [0, 100])
+        sync.rpc.assert_called_once()
+
+    def test_fetch_league_honors_retry_after_for_rate_limits(self):
+        class Response:
+            headers = {"Retry-After": "0"}
+            def __init__(self, status_code, rows=None):
+                self.status_code = status_code
+                self.rows = rows or []
+            def raise_for_status(self):
+                if self.status_code >= 400:
+                    raise RuntimeError(f"HTTP {self.status_code}")
+            def json(self):
+                return {"success": True, "data": self.rows, "meta": {"total": len(self.rows), "offset": 0, "has_more": False}}
+
+        sync = SportStatsSync.__new__(SportStatsSync)
+        sync.api_key = "test-key"
+        sync.session = None
+        sync.rpc = Mock(return_value=True)
+        sync._request = Mock(side_effect=[Response(429), Response(200, [{"id": 1}])])
+        rows = sync.fetch_league("l30", "2026-12-01", "2026-12-07")
+        self.assertEqual(rows, [{"id": 1}])
+        sync.rpc.assert_called_once()
+
     def test_live_minute_and_halftime_scores_are_separate_from_final_results(self):
         minute_row = {"status": "52", "status_code": "live", "minute": 52,
                       "home_team": {"score": 1}, "away_team": {"score": 0}}
@@ -143,9 +232,54 @@ class SportStatsParsingTests(unittest.TestCase):
     def test_extra_time_and_unconfirmed_statuses_are_not_settled(self):
         for status, code in [("AET", "final"), ("PEN", "final"), ("2H", "live")]:
             row = {"status": status, "status_code": code,
-                   "home_team": {"score": 2}, "away_team": {"score": 1},
-                   "full_time_score": "[1-1]"}
+                   "home_team": {"score": 2}, "away_team": {"score": 1}}
             self.assertIsNone(SportStatsSync.final_score(row))
+
+
+    def test_provider_team_codes_are_primary_for_names_and_crests(self):
+        from sync_sportstats import team_display, team_logo_url
+        self.assertEqual(team_display("H. Beer Sheva", "tki"), "הפועל באר שבע")
+        self.assertEqual(team_display("Netanya", "tl4"), "מכבי נתניה")
+        self.assertEqual(team_display("Sakhnin", "tkc"), "בני סכנין")
+        self.assertEqual(
+            team_logo_url({}, "H. Beer Sheva", "tki"),
+            "https://assets.footylogos.com/logos/hapoel-beer-sheva/hapoel-beer-sheva-logo-footylogos.svg",
+        )
+        self.assertEqual(
+            team_logo_url({}, "Netanya", "tl4"),
+            "https://assets.footylogos.com/logos/maccabi-netanya/maccabi-netanya-logo-footylogos.svg",
+        )
+        self.assertEqual(team_display("Galatasaray", "t2hk"), "גלאטסראיי")
+        self.assertEqual(team_display("Club Brugge KV", "tbc7"), "קלאב ברוז׳")
+
+    def test_malformed_provider_fixture_shapes_are_rejected_safely(self):
+        league = {"code": "l30", "label": "england", "name": "Premier League"}
+        self.assertIsNone(parse_match(None, league))
+        self.assertIsNone(parse_match({"code": "m1", "status": "NS", "start_at": "2026-11-21T12:30:00Z",
+                                       "home_team": "not-an-object", "away_team": {"code": "b", "name": "B"}}, league))
+        row = {"code": "m1", "status": " NS ", "start_at": "2026-11-21T12:30:00Z",
+               "home_team": {"code": "a", "name": "A"}, "away_team": {"code": "b", "name": "B"}}
+        self.assertIsNotNone(parse_match(row, league))
+
+    def test_aet_and_pen_settle_only_from_explicit_regular_time_periods(self):
+        aet = {
+            "status": "AET",
+            "home_team": {"score": 3}, "away_team": {"score": 2},
+            "periods": {
+                "1H": {"home_score": 1, "away_score": 0},
+                "2H": {"home_score": 0, "away_score": 1},
+                "ET": {"home_score": 2, "away_score": 1},
+            },
+        }
+        penalties = {
+            "status": "PEN",
+            "home_team": {"score": 5}, "away_team": {"score": 4},
+            "periods": [{"period": "regular_time", "home_score": 1, "away_score": 1}],
+        }
+        self.assertEqual(SportStatsSync.final_score(aet), (1, 1))
+        self.assertEqual(SportStatsSync.final_score(penalties), (1, 1))
+        self.assertIsNone(SportStatsSync.final_score({"status": "AET", "home_team": {"score": 2},
+                                                      "away_team": {"score": 1}}))
 
     def test_final_score_string_is_a_safe_fallback(self):
         row = {"status": "FT", "status_code": "final",

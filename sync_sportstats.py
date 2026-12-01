@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 from typing import Any
 
 import requests
-from team_utils import FLAGS, flag_url, hebrew_name, normalize
+from team_utils import FLAGS, flag_url, hebrew_name, normalize, provider_team_display, provider_team_logo
 
 API_BASE = "https://api.sportstatsapi.com/api/v1"
 # Confirmed from the completed league-catalogue diagnostic; do not rescan catalogue.
@@ -71,6 +71,7 @@ CLUBS = {
     "barcelona": ("ברצלונה", 81),
     "villarreal": ("ויאריאל", 94),
     "hull": ("האל סיטי", 322),
+    "hull city": ("האל סיטי", 322),
     "brighton": ("ברייטון", 397),
     "racing santander": ("ראסינג סנטנדר", 745),
     "real sociedad": ("ריאל סוסיאדד", 92),
@@ -111,6 +112,7 @@ ISRAEL_CLUB_NAMES = {
     "m.s. ashdod": "מ.ס. אשדוד",
     "moadon sport ashdod": "מ.ס. אשדוד",
     "hapoel beer sheva": "הפועל באר שבע",
+    "h beer sheva": "הפועל באר שבע",
     "hapoel be'er sheva": "הפועל באר שבע",
     "hapoel be er sheva": "הפועל באר שבע",
     "hapoel beer sheva fc": "הפועל באר שבע",
@@ -127,6 +129,7 @@ ISRAEL_CLUB_NAMES = {
     "ihoud bnei sakhnin": "בני סכנין",
     "bnei sakhnin": "בני סכנין",
     "sakhnin": "בני סכנין",
+    "netanya": "מכבי נתניה",
     "bnei sakhnin fc": "בני סכנין",
     "ihud bnei sakhnin fc": "בני סכנין",
     "ihoud bnei sakhnin": "בני סכנין",
@@ -193,6 +196,7 @@ ISRAEL_CLUB_LOGOS = {
     "beitar jerusalem": "https://assets.footylogos.com/logos/beitar-jerusalem/beitar-jerusalem-logo-footylogos.svg",
     "fc ashdod": "https://assets.footylogos.com/logos/fc-ashdod/fc-ashdod-logo-footylogos.svg",
     "hapoel beer sheva": "https://assets.footylogos.com/logos/hapoel-beer-sheva/hapoel-beer-sheva-logo-footylogos.svg",
+    "h beer sheva": "https://assets.footylogos.com/logos/hapoel-beer-sheva/hapoel-beer-sheva-logo-footylogos.svg",
     "hapoel haifa": "https://assets.footylogos.com/logos/hapoel-haifa/hapoel-haifa-logo-footylogos.svg",
     "hapoel jerusalem": "https://assets.footylogos.com/logos/hapoel-jerusalem/hapoel-jerusalem-logo-footylogos.svg",
     "hapoel petah tikva": "https://assets.footylogos.com/logos/hapoel-petah-tikva/hapoel-petah-tikva-logo-footylogos.svg",
@@ -207,6 +211,7 @@ ISRAEL_CLUB_LOGOS = {
     "maccabi bnei reineh": "https://assets.footylogos.com/logos/maccabi-bnei-reineh/maccabi-bnei-reineh-logo-footylogos.svg",
     "maccabi haifa": "https://assets.footylogos.com/logos/maccabi-haifa/maccabi-haifa-logo-footylogos.svg",
     "maccabi netanya": "https://assets.footylogos.com/logos/maccabi-netanya/maccabi-netanya-logo-footylogos.svg",
+    "netanya": "https://assets.footylogos.com/logos/maccabi-netanya/maccabi-netanya-logo-footylogos.svg",
     "maccabi tel aviv": "https://assets.footylogos.com/logos/maccabi-tel-aviv/maccabi-tel-aviv-logo-footylogos.svg",
     "maccabi petah tikva": "https://media.api-sports.io/football/teams/4495.png",
     "maccabi petach tikva": "https://media.api-sports.io/football/teams/4495.png",
@@ -251,14 +256,20 @@ UCL_LOGOS = {
 "club brugge kv": 570, "club brugge": 570, "sporting cp": 2250, "napoli": 114, "psv": 148, "psv eindhoven": 148
 }
 
-def team_display(name: str) -> str:
+def team_display(name: str, team_code: str | None = None) -> str:
+    mapped = provider_team_display(name, team_code)
+    if mapped != name or team_code in {"tak", "tow", "t33", "tbc7", "t23r", "t15g", "t2hk", "tki", "to3", "tl4", "tp", "t7g", "t5gx", "tc15", "t1l1", "t1cp", "tkc"}:
+        return mapped
     key = normalize(name)
     if key in ISRAEL_CLUB_NAMES:
         return ISRAEL_CLUB_NAMES[key]
     entry = CLUBS.get(key)
     return entry[0] if entry else hebrew_name(name)
 
-def team_logo_url(team: dict[str, Any], name: str) -> str | None:
+def team_logo_url(team: dict[str, Any], name: str, team_code: str | None = None) -> str | None:
+    provider_logo = provider_team_logo(team_code)
+    if provider_logo:
+        return provider_logo
     # Verified mappings must win over provider images: provider logos have
     # previously been assigned to the wrong club (e.g. Hull City / Liverpool).
     key = normalize(name)
@@ -297,11 +308,17 @@ def safe_team_flag(name: str) -> str | None:
 
 def parse_match(row: dict[str, Any], league: dict[str, str]) -> dict[str, Any] | None:
     """Validate and normalize one SportStatsAPI list-row; no detail lookup."""
+    if not isinstance(row, dict):
+        log.warning("Rejected malformed SportStatsAPI fixture row: expected object")
+        return None
+    home = row.get("home_team")
+    away = row.get("away_team")
+    if not isinstance(home, dict) or not isinstance(away, dict):
+        log.warning("Rejected fixture %s: home_team/away_team must be objects", row.get("code") or "<no-code>")
+        return None
     code = str(row.get("code") or "").strip()
-    home = row.get("home_team") or {}
-    away = row.get("away_team") or {}
     start = row.get("start_at") or row.get("start_date")
-    status = str(row.get("status") or "").upper()
+    status = str(row.get("status") or "").strip().upper()
     if not code or not start or status not in SCHEDULED:
         return None
     home_name = str(home.get("display_name") or home.get("name") or "").strip()
@@ -324,7 +341,7 @@ def parse_match(row: dict[str, Any], league: dict[str, str]) -> dict[str, Any] |
         if normalize(home_name) == normalize(away_name):
             log.error("Rejected fixture %s: home and away provider names are identical (%s)", code, home_name)
             return None
-        home_display, away_display = team_display(home_name), team_display(away_name)
+        home_display, away_display = team_display(home_name, home_code), team_display(away_name, away_code)
         if normalize(home_display) == normalize(away_display):
             log.error("Rejected fixture %s: translated home/away names collide (%s)", code, home_display)
             return None
@@ -336,8 +353,8 @@ def parse_match(row: dict[str, Any], league: dict[str, str]) -> dict[str, Any] |
         "league_name": str(row.get("league_name") or league["name"]),
         "home_name": home_name,
         "away_name": away_name,
-        "home_display": team_display(home_name),
-        "away_display": team_display(away_name),
+        "home_display": team_display(home_name, home_code),
+        "away_display": team_display(away_name, away_code),
         "home_code": home_code,
         "away_code": away_code,
         "kickoff": kickoff.astimezone(timezone.utc).isoformat(),
@@ -494,61 +511,124 @@ class SportStatsSync:
     def fetch_league(self, league_code: str, start: str, end: str) -> list[dict[str, Any]]:
         if self.api_key in PLACEHOLDERS:
             raise RuntimeError("SPORTSTATS_API_KEY is missing or still contains its placeholder")
-        # One list endpoint per league; retry only transient upstream failures.
-        # Every retry reserves one additional provider request against the daily quota.
         params = {"league_id": league_code, "date_from": start, "date_to": end,
                   "limit": 100, "order": "asc"}
         purpose = f"SportStatsAPI · שליפת משחקים · {league_code} · {start} עד {end}"
-        response = None
-        for attempt in range(3):
-            if attempt:
-                allowed = self.rpc(
-                    "reserve_api_requests",
-                    {"p_count": 1, "p_emergency": False},
-                    purpose=f"שמירת מכסה לניסיון חוזר {attempt} · {league_code}",
-                )
-                if allowed is not True:
-                    raise RuntimeError(
-                        f"SportStatsAPI transient HTTP {response.status_code if response else 'unknown'}; "
-                        "daily quota does not allow another retry"
-                    )
-                delay = 2 if attempt == 1 else 5
-                log.warning(
-                    "SportStatsAPI returned HTTP %s for %s; retry %s/2 in %ss.",
-                    response.status_code if response else "unknown",
-                    league_code, attempt, delay,
-                )
-                __import__("time").sleep(delay)
-            response = self._request(
-                "GET", f"{API_BASE}/soccer/matches",
-                params=params,
-                purpose=purpose if not attempt else f"{purpose} · ניסיון חוזר {attempt}",
-                session=self.session,
-                provider=True,
-            )
-            if response.status_code not in (502, 503, 504):
-                break
+        retryable_statuses = {429, 500, 502, 503, 504}
+        all_rows: list[dict[str, Any]] = []
+        offset = 0
+        page = 0
 
-        if response is None:
-            raise RuntimeError(f"SportStatsAPI request did not run for league {league_code}")
-        if response.status_code in (502, 503, 504):
-            raise RuntimeError(
-                f"SportStatsAPI remained unavailable after 3 attempts "
-                f"(HTTP {response.status_code}) for league {league_code}"
-            )
-        if response.status_code in (401, 403):
-            raise RuntimeError(f"SportStatsAPI rejected the configured key (HTTP {response.status_code})")
-        if response.status_code == 429:
-            raise RuntimeError("SportStatsAPI rate limit reached; stopped without retry")
-        response.raise_for_status()
-        body = response.json()
-        if body.get("success") is not True or not isinstance(body.get("data"), list):
-            raise RuntimeError(f"Unexpected SportStatsAPI response for league {league_code}")
-        total = int((body.get("meta") or {}).get("total") or len(body["data"]))
-        if total > len(body["data"]):
-            log.warning("League %s has %s rows but only %s were requested; omitted overflow safely",
-                        league_code, total, len(body["data"]))
-        return body["data"]
+        while True:
+            params["offset"] = offset
+            response = None
+            for attempt in range(4):
+                if page > 0 or attempt > 0:
+                    allowed = self.rpc(
+                        "reserve_api_requests",
+                        {"p_count": 1, "p_emergency": False},
+                        purpose=f"שמירת מכסה לעמוד/ניסיון חוזר {page}:{attempt} · {league_code}",
+                    )
+                    if allowed is not True:
+                        raise RuntimeError(
+                            f"SportStatsAPI quota unavailable for league {league_code}, page {page}"
+                        )
+                if attempt:
+                    retry_after = None
+                    if response is not None:
+                        raw_retry = response.headers.get("Retry-After")
+                        if raw_retry:
+                            try:
+                                retry_after = max(0.0, float(raw_retry))
+                            except (TypeError, ValueError):
+                                try:
+                                    from email.utils import parsedate_to_datetime
+                                    retry_after = max(
+                                        0.0,
+                                        (parsedate_to_datetime(raw_retry) - datetime.now(timezone.utc)).total_seconds(),
+                                    )
+                                except (TypeError, ValueError, OverflowError):
+                                    retry_after = None
+                    delay = min(30.0, retry_after if retry_after is not None else 2 ** attempt)
+                    log.warning(
+                        "SportStatsAPI transient failure for %s page %s; retry %s/3 in %.1fs.",
+                        league_code, page, attempt, delay,
+                    )
+                    __import__("time").sleep(delay)
+                try:
+                    response = self._request(
+                        "GET", f"{API_BASE}/soccer/matches",
+                        params=params,
+                        purpose=f"{purpose} · offset {offset}" if page else purpose,
+                        session=self.session,
+                        provider=True,
+                    )
+                except requests.exceptions.RequestException as exc:
+                    if attempt == 3:
+                        raise RuntimeError(
+                            f"SportStatsAPI network failure after 4 attempts for {league_code}: {exc}"
+                        ) from exc
+                    response = None
+                    continue
+                if response.status_code not in retryable_statuses:
+                    break
+                if attempt == 3:
+                    raise RuntimeError(
+                        f"SportStatsAPI remained unavailable after 4 attempts "
+                        f"(HTTP {response.status_code}) for league {league_code}, page {page}"
+                    )
+            if response is None:
+                raise RuntimeError(f"SportStatsAPI request did not complete for league {league_code}")
+            if response.status_code in (401, 403):
+                raise RuntimeError(f"SportStatsAPI rejected the configured key (HTTP {response.status_code})")
+            response.raise_for_status()
+            try:
+                body = response.json()
+            except ValueError as exc:
+                raise RuntimeError(f"Invalid JSON from SportStatsAPI for league {league_code}") from exc
+            if not isinstance(body, dict):
+                raise RuntimeError(f"Unexpected SportStatsAPI response type for league {league_code}")
+            rows = body.get("data")
+            if body.get("success") is not True or not isinstance(rows, list):
+                raise RuntimeError(f"Unexpected SportStatsAPI response for league {league_code}")
+            meta = body.get("meta")
+            if not isinstance(meta, dict):
+                meta = {}
+            try:
+                total = int(meta.get("total") or 0)
+            except (TypeError, ValueError):
+                total = 0
+            valid_rows = [row for row in rows if isinstance(row, dict)]
+            if len(valid_rows) != len(rows):
+                log.warning(
+                    "League %s page %s returned %s malformed non-object rows; ignored them",
+                    league_code, page, len(rows) - len(valid_rows),
+                )
+            all_rows.extend(valid_rows)
+            try:
+                reported_offset = int(meta.get("offset", offset))
+            except (TypeError, ValueError):
+                reported_offset = offset
+            next_offset = reported_offset + len(rows)
+            has_more = meta.get("has_more") is True or (total > 0 and total > next_offset)
+            if not has_more:
+                if total > len(all_rows):
+                    raise RuntimeError(
+                        f"SportStatsAPI pagination incomplete for {league_code}: "
+                        f"meta.total={total}, received={len(all_rows)}"
+                    )
+                if not meta and len(rows) >= params["limit"]:
+                    raise RuntimeError(
+                        f"SportStatsAPI returned a full page without pagination metadata for {league_code}"
+                    )
+                break
+            if not rows or next_offset <= offset:
+                raise RuntimeError(f"SportStatsAPI pagination stalled for league {league_code} at offset {offset}")
+            page += 1
+            if page >= 20:
+                raise RuntimeError(f"SportStatsAPI pagination exceeded 20 pages for league {league_code}")
+            offset = next_offset
+        return all_rows
 
     def rpc(
         self,
@@ -585,29 +665,64 @@ class SportStatsSync:
             if allowed is not True:
                 log.warning("Daily provider quota reached; stopping fixture import before another request.")
                 break
-            rows = self.fetch_league(code, start, end)
+            try:
+                rows = self.fetch_league(code, start, end)
+            except Exception:
+                log.exception("Fixture sync failed for league %s; continuing with remaining leagues", code)
+                continue
             for raw in rows:
-                match = parse_match(raw, league)
-                if not match:
-                    continue
-                home, away = match["home_name"], match["away_name"]
-                result = self.rpc({
-                    "p_match_code": match["code"],
-                    "p_league_code": match["league_code"],
-                    "p_league_name": match["league_name"],
-                    "p_home_team_code": match["home_code"],
-                    "p_away_team_code": match["away_code"],
-                    "p_api_home_name": home,
-                    "p_api_away_name": away,
-                    "p_home_team": team_display(home),
-                    "p_away_team": team_display(away),
-                    "p_home_flag": team_logo_url(raw.get("home_team") or {}, home),
-                    "p_away_flag": team_logo_url(raw.get("away_team") or {}, away),
-                    "p_match_time": match["kickoff"],
-                    "p_round_name": f"{label}|{match['league_name']}",
-                }, purpose=f"שמירת משחק בלוח · {team_display(home)} נגד {team_display(away)}")
-                imported += 1
-                log.info("Fixture %s (%s): %s", match["code"], label, result)
+                try:
+                    if not isinstance(raw, dict):
+                        continue
+                    provider_status = str(raw.get("status") or "").strip().upper()
+                    provider_status_code = str(raw.get("status_code") or "").strip().lower()
+                    match_code = str(raw.get("code") or "").strip()
+                    if (provider_status in {"CANC", "CAN", "CANCELLED", "CANCELED", "ABD", "ABANDONED"}
+                        or provider_status_code in {"cancelled", "canceled", "abandoned"}) and match_code:
+                        result = self.rpc("sync_sportstats_cancelled", {
+                            "p_match_code": match_code,
+                        }, purpose=f"ביטול משחק · {match_code} · {provider_status}")
+                        log.info("Cancelled scheduled SportStatsAPI match %s: %s", match_code, result)
+                        continue
+                    if (provider_status in {"PST", "POSTPONED"}
+                        or provider_status_code in {"postponed", "postponed_fixture"}) and match_code:
+                        kickoff_text = raw.get("start_at") or raw.get("start_date")
+                        try:
+                            new_kickoff = datetime.fromisoformat(str(kickoff_text).replace("Z", "+00:00"))
+                            if new_kickoff.tzinfo is None:
+                                raise ValueError("rescheduled kickoff is missing timezone")
+                        except (TypeError, ValueError):
+                            log.warning("Postponed match %s has no valid replacement kickoff", match_code)
+                            continue
+                        result = self.rpc("sync_sportstats_reschedule", {
+                            "p_match_code": match_code,
+                            "p_match_time": new_kickoff.astimezone(timezone.utc).isoformat(),
+                        }, purpose=f"דחיית משחק ועדכון מועד · {match_code}")
+                        log.info("Rescheduled scheduled SportStatsAPI match %s: %s", match_code, result)
+                        continue
+                    match = parse_match(raw, league)
+                    if not match:
+                        continue
+                    home, away = match["home_name"], match["away_name"]
+                    result = self.rpc({
+                        "p_match_code": match["code"],
+                        "p_league_code": match["league_code"],
+                        "p_league_name": match["league_name"],
+                        "p_home_team_code": match["home_code"],
+                        "p_away_team_code": match["away_code"],
+                        "p_api_home_name": home,
+                        "p_api_away_name": away,
+                        "p_home_team": team_display(home, match["home_code"]),
+                        "p_away_team": team_display(away, match["away_code"]),
+                        "p_home_flag": team_logo_url(raw.get("home_team") or {}, home, match["home_code"]),
+                        "p_away_flag": team_logo_url(raw.get("away_team") or {}, away, match["away_code"]),
+                        "p_match_time": match["kickoff"],
+                        "p_round_name": f"{label}|{match['league_name']}",
+                    }, purpose=f"שמירת משחק בלוח · {team_display(home, match['home_code'])} נגד {team_display(away, match['away_code'])}")
+                    imported += 1
+                    log.info("Fixture %s (%s): %s", match["code"], label, result)
+                except Exception:
+                    log.exception("Fixture row failed in league %s; continuing", code)
         log.info("Fixture import complete: %s fixtures, %s provider requests", imported, self.api_calls)
         return imported
 
@@ -635,10 +750,16 @@ class SportStatsSync:
         )
         if response.status_code >= 300:
             raise RuntimeError(f"Could not load pending SportStatsAPI games: HTTP {response.status_code}: {response.text[:300]}")
-        rows = response.json()
+        try:
+            rows = response.json()
+        except (ValueError, requests.exceptions.JSONDecodeError) as exc:
+            raise RuntimeError("Invalid JSON from Supabase games endpoint") from exc
         if not isinstance(rows, list):
             raise RuntimeError("Unexpected Supabase games response")
-        return rows
+        valid_rows = [row for row in rows if isinstance(row, dict)]
+        if len(valid_rows) != len(rows):
+            log.warning("Supabase returned %s malformed pending-game rows; ignored them", len(rows) - len(valid_rows))
+        return valid_rows
 
     @staticmethod
     def live_score(row: dict[str, Any]) -> tuple[int, int, int | None, str] | None:
@@ -663,24 +784,70 @@ class SportStatsSync:
         return hs, aws, minute, status
 
     @staticmethod
-    def final_score(row: dict[str, Any]) -> tuple[int, int] | None:
-        # Only FT is accepted: AET/PEN are intentionally excluded because
-        # settlement must use the regular-time score, not extra time/shootouts.
-        # SportStatsAPI documents soccer finality with status="FT".
-        # status_code is a cross-sport normalization field; do not require
-        # its value to be the literal "final" for a canonical soccer FT row.
-        if str(row.get("status") or "").strip().upper() != "FT":
+    def _score_pair(value: Any) -> tuple[int, int] | None:
+        if isinstance(value, (list, tuple)) and len(value) >= 2:
+            home, away = value[0], value[1]
+        elif isinstance(value, dict):
+            home = value.get("home_score", value.get("home"))
+            away = value.get("away_score", value.get("away"))
+            if isinstance(home, dict):
+                home = home.get("score")
+            if isinstance(away, dict):
+                away = away.get("score")
+        else:
             return None
-        home = row.get("home_team") or {}
-        away = row.get("away_team") or {}
-        hs, aws = home.get("score"), away.get("score")
-        if isinstance(hs, int) and isinstance(aws, int) and hs >= 0 and aws >= 0:
-            return hs, aws
-        # Fallback only to the provider's explicit full-time score string.
-        score = str(row.get("full_time_score") or "")
-        match = re.fullmatch(r"\s*\[\s*(\d+)\s*[-:]\s*(\d+)\s*\]\s*", score)
+        if isinstance(home, int) and isinstance(away, int) and home >= 0 and away >= 0:
+            return home, away
+        return None
+
+    @classmethod
+    def _regular_time_score(cls, row: dict[str, Any]) -> tuple[int, int] | None:
+        # SportStatsAPI defines full_time_score as the 90-minute score;
+        # extra_time_score and penalty_score are separate fields.
+        score_text = str(row.get("full_time_score") or "")
+        match = re.fullmatch(r"\s*\[?\s*(\d+)\s*[-:]\s*(\d+)\s*\]?\s*", score_text)
         if match:
             return int(match.group(1)), int(match.group(2))
+
+        periods = row.get("periods")
+        if isinstance(periods, list):
+            for period in periods:
+                if not isinstance(period, dict):
+                    continue
+                label = str(period.get("label") or period.get("period") or "").strip().lower()
+                if label in {"ft", "full time", "full-time", "regular_time", "regular time", "90", "90 min", "90 minutes"}:
+                    score = cls._score_pair(period)
+                    if score is not None:
+                        return score
+        elif isinstance(periods, dict):
+            for key in ("regular_time", "regularTime", "ft", "full_time", "90", "90_min", "90_minutes", "after_90"):
+                score = cls._score_pair(periods.get(key))
+                if score is not None:
+                    return score
+            first = cls._score_pair(periods.get("1H", periods.get("first_half")))
+            second = cls._score_pair(periods.get("2H", periods.get("second_half")))
+            if first is not None and second is not None:
+                return first[0] + second[0], first[1] + second[1]
+        return cls._score_pair(row.get("regular_time_score"))
+
+    @classmethod
+    def final_score(cls, row: dict[str, Any]) -> tuple[int, int] | None:
+        if not isinstance(row, dict):
+            return None
+        status = str(row.get("status") or "").strip().upper()
+        status_code = str(row.get("status_code") or "").strip().lower()
+        is_aet = status in {"AET", "AFTER OVER TIME", "AFTER OVERTIME"} or status_code in {"after_over_time", "after_overtime"}
+        is_pen = status in {"PEN", "AFTER PENALTIES", "AFTER PENALTY SHOOTOUT"} or status_code in {"after_penalties", "after_penalty_shootout"}
+        if is_aet or is_pen:
+            return cls._regular_time_score(row)
+        if status == "FT" or status in {"FINAL", "FINISHED", "FULL TIME"} or status_code == "finished":
+            home = row.get("home_team")
+            away = row.get("away_team")
+            if isinstance(home, dict) and isinstance(away, dict):
+                score = cls._score_pair((home.get("score"), away.get("score")))
+                if score is not None:
+                    return score
+            return cls._regular_time_score(row)
         return None
 
     def sync_results(self) -> int:
@@ -727,16 +894,49 @@ class SportStatsSync:
             start = min(kickoff_dates).isoformat()
             end = israel_today.isoformat()
 
-            # Reserve quota before the provider request; never retry or paginate.
+            # Reserve the first page here; fetch_league reserves additional pages and retries.
             allowed = self.rpc("reserve_api_requests", {"p_count": 1, "p_emergency": False})
             if allowed is not True:
                 log.warning("Daily provider quota reached; stopping before another SportStatsAPI request.")
                 break
-            rows = self.fetch_league(league_code, start, end)
+            try:
+                rows = self.fetch_league(league_code, start, end)
+            except Exception:
+                log.exception("Result sync failed for league %s; continuing with remaining leagues", league_code)
+                continue
             for row in rows:
+                if not isinstance(row, dict):
+                    continue
                 match_code = str(row.get("code") or "").strip()
                 if match_code not in by_code:
                     continue
+                provider_status = str(row.get("status") or "").strip().upper()
+                provider_status_code = str(row.get("status_code") or "").strip().lower()
+                if (provider_status in {"CANC", "CAN", "CANCELLED", "CANCELED", "ABD", "ABANDONED"}
+                    or provider_status_code in {"cancelled", "canceled", "abandoned"}):
+                    result = self.rpc("sync_sportstats_cancelled", {
+                        "p_match_code": match_code,
+                    }, purpose=f"ביטול משחק · {match_code} · {provider_status}")
+                    confirmed += 1
+                    log.info("Cancelled SportStatsAPI match %s: %s", match_code, result)
+                    continue
+                if (provider_status in {"PST", "POSTPONED"}
+                    or provider_status_code in {"postponed", "postponed_fixture"}):
+                    kickoff_text = row.get("start_at") or row.get("start_date")
+                    try:
+                        new_kickoff = datetime.fromisoformat(str(kickoff_text).replace("Z", "+00:00"))
+                        if new_kickoff.tzinfo is None:
+                            raise ValueError("rescheduled kickoff is missing timezone")
+                    except (TypeError, ValueError):
+                        log.warning("Postponed match %s has no valid replacement kickoff", match_code)
+                        continue
+                    result = self.rpc("sync_sportstats_reschedule", {
+                        "p_match_code": match_code,
+                        "p_match_time": new_kickoff.astimezone(timezone.utc).isoformat(),
+                    }, purpose=f"דחיית משחק ועדכון מועד · {match_code}")
+                    log.info("Rescheduled SportStatsAPI match %s: %s", match_code, result)
+                    continue
+
                 score = self.final_score(row)
                 if score is not None:
                     result = self.rpc("sync_sportstats_result", {

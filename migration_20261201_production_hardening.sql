@@ -219,8 +219,14 @@ begin
   if v_received > 500 then raise exception 'too many matches in one import'; end if;
 
   for item in select value from jsonb_array_elements(p_matches) loop
+    v_rows := 0;
+    v_candidates := 0;
+    v_game_id := null;
     begin
-      if jsonb_typeof(item) is distinct from 'object' then continue; end if;
+      if jsonb_typeof(item) is distinct from 'object' then
+        v_unmatched := v_unmatched + 1;
+        continue;
+      end if;
       v_home := nullif(trim(item->>'home_team'), '');
       v_away := nullif(trim(item->>'away_team'), '');
       v_home_key := public.winner_team_match_key(v_home);
@@ -230,6 +236,13 @@ begin
       v_draw_odds := nullif(item->>'draw_odds', '')::numeric;
       v_away_odds := nullif(item->>'away_odds', '')::numeric;
     exception when others then
+      v_unmatched := v_unmatched + 1;
+      if jsonb_array_length(v_unmatched_samples) < 500 then
+        v_unmatched_samples := v_unmatched_samples || jsonb_build_array(jsonb_build_object(
+          'winner_event_id', item->>'winner_event_id', 'winner_market_id', item->>'winner_market_id',
+          'home_team', item->>'home_team', 'away_team', item->>'away_team', 'kickoff', item->>'kickoff'
+        ));
+      end if;
       continue;
     end;
 
@@ -239,6 +252,13 @@ begin
       or v_home_odds not between 1.01 and 99.99
       or v_draw_odds not between 1.01 and 99.99
       or v_away_odds not between 1.01 and 99.99 then
+      v_unmatched := v_unmatched + 1;
+      if jsonb_array_length(v_unmatched_samples) < 500 then
+        v_unmatched_samples := v_unmatched_samples || jsonb_build_array(jsonb_build_object(
+          'winner_event_id', item->>'winner_event_id', 'winner_market_id', item->>'winner_market_id',
+          'home_team', item->>'home_team', 'away_team', item->>'away_team', 'kickoff', item->>'kickoff'
+        ));
+      end if;
       continue;
     end if;
     v_valid := v_valid + 1;
@@ -279,14 +299,15 @@ begin
       end if;
     else
       v_unmatched := v_unmatched + 1;
-      if v_kickoff between now() - interval '1 day' and now() + interval '8 days'
-        and jsonb_array_length(v_unmatched_samples) < 500 then
-        v_unmatched_samples := v_unmatched_samples || jsonb_build_array(jsonb_build_object(
-          'home_team', v_home, 'away_team', v_away, 'kickoff', v_kickoff,
-          'home_odds', v_home_odds, 'draw_odds', v_draw_odds, 'away_odds', v_away_odds,
-          'home_key', v_home_key, 'away_key', v_away_key, 'candidate_count', v_candidates
-        ));
-      end if;
+    end if;
+    if (v_candidates <> 1 or v_rows <> 1)
+      and jsonb_array_length(v_unmatched_samples) < 500 then
+      v_unmatched_samples := v_unmatched_samples || jsonb_build_array(jsonb_build_object(
+        'winner_event_id', item->>'winner_event_id', 'winner_market_id', item->>'winner_market_id',
+        'home_team', v_home, 'away_team', v_away, 'kickoff', v_kickoff,
+        'home_odds', v_home_odds, 'draw_odds', v_draw_odds, 'away_odds', v_away_odds,
+        'home_key', v_home_key, 'away_key', v_away_key, 'candidate_count', v_candidates
+      ));
     end if;
   end loop;
 
@@ -299,7 +320,8 @@ begin
 
   return jsonb_build_object(
     'received', v_received, 'processed', v_valid, 'matched', v_matched,
-    'updated', v_updated, 'unmatched', v_unmatched
+    'updated', v_updated, 'unmatched', v_unmatched,
+    'unmatched_samples', v_unmatched_samples
   );
 end;
 $$;

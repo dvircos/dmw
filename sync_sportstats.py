@@ -811,7 +811,7 @@ class SportStatsSync:
                 if not isinstance(period, dict):
                     continue
                 label = str(period.get("label") or "").strip().lower()
-                if label in {"ft", "full time", "full-time", "90", "90 min", "90 minutes"}:
+                if label in {"ft", "full time", "full-time", "regular_time", "regular time", "90", "90 min", "90 minutes"}:
                     score = cls._score_pair(period)
                     if score is not None:
                         return score

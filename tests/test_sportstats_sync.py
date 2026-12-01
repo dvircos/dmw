@@ -1,5 +1,6 @@
 import unittest
 from datetime import datetime, timezone
+from unittest.mock import Mock
 
 from sync_sportstats import LEAGUES, SportStatsSync, parse_match
 
@@ -124,6 +125,83 @@ class SportStatsParsingTests(unittest.TestCase):
             "periods": [{"period": "FT", "home": 0, "away": 1}],
         }
         self.assertEqual(SportStatsSync.final_score(row), (0, 1))
+
+
+    def test_aet_and_penalties_use_sportstatsapi_90_minute_full_time_score(self):
+        aet = {
+            "status": "After Over Time", "status_code": "finished",
+            "home_team": {"score": 3}, "away_team": {"score": 2},
+            "full_time_score": "1-1",
+            "extra_time_score": "3-2",
+            "periods": [
+                {"period": "1", "label": "1st Half", "home": 1, "away": 0, "cumulative": False},
+                {"period": "2", "label": "FT", "home": 1, "away": 1, "cumulative": True},
+                {"period": "3", "label": "ET", "home": 3, "away": 2, "cumulative": True},
+            ],
+        }
+        penalties = {
+            "status": "After Penalties", "status_code": "after_penalties",
+            "home_team": {"score": 5}, "away_team": {"score": 4},
+            "full_time_score": "[0-0]",
+            "extra_time_score": "1-0",
+            "penalty_score": "5-4",
+            "periods": [
+                {"period": "2", "label": "FT", "home": 0, "away": 0, "cumulative": True},
+                {"period": "3", "label": "ET", "home": 1, "away": 0, "cumulative": True},
+            ],
+        }
+        self.assertEqual(SportStatsSync.final_score(aet), (1, 1))
+        self.assertEqual(SportStatsSync.final_score(penalties), (0, 0))
+        self.assertIsNone(SportStatsSync.final_score({
+            "status": "AET", "home_team": {"score": 3}, "away_team": {"score": 2},
+            "periods": [{"period": "3", "label": "ET", "home": 3, "away": 2, "cumulative": True}],
+        }))
+
+    def test_fetch_league_paginates_using_provider_offset_metadata(self):
+        class Response:
+            status_code = 200
+            headers = {}
+            def __init__(self, rows, total, offset, has_more):
+                self.rows, self.total, self.offset, self.has_more = rows, total, offset, has_more
+            def raise_for_status(self):
+                return None
+            def json(self):
+                return {"success": True, "data": self.rows,
+                        "meta": {"total": self.total, "offset": self.offset, "has_more": self.has_more}}
+
+        sync = SportStatsSync.__new__(SportStatsSync)
+        sync.api_key = "test-key"
+        sync.session = None
+        sync.rpc = Mock(return_value=True)
+        sync._request = Mock(side_effect=[
+            Response([{"id": n} for n in range(100)], 150, 0, True),
+            Response([{"id": n} for n in range(100, 150)], 150, 100, False),
+        ])
+        rows = sync.fetch_league("l30", "2026-12-01", "2026-12-07")
+        self.assertEqual(len(rows), 150)
+        self.assertEqual([call.kwargs["params"]["offset"] for call in sync._request.call_args_list], [0, 100])
+        sync.rpc.assert_called_once()
+
+    def test_fetch_league_honors_retry_after_for_rate_limits(self):
+        class Response:
+            headers = {"Retry-After": "0"}
+            def __init__(self, status_code, rows=None):
+                self.status_code = status_code
+                self.rows = rows or []
+            def raise_for_status(self):
+                if self.status_code >= 400:
+                    raise RuntimeError(f"HTTP {self.status_code}")
+            def json(self):
+                return {"success": True, "data": self.rows, "meta": {"total": len(self.rows), "offset": 0, "has_more": False}}
+
+        sync = SportStatsSync.__new__(SportStatsSync)
+        sync.api_key = "test-key"
+        sync.session = None
+        sync.rpc = Mock(return_value=True)
+        sync._request = Mock(side_effect=[Response(429), Response(200, [{"id": 1}])])
+        rows = sync.fetch_league("l30", "2026-12-01", "2026-12-07")
+        self.assertEqual(rows, [{"id": 1}])
+        sync.rpc.assert_called_once()
 
     def test_live_minute_and_halftime_scores_are_separate_from_final_results(self):
         minute_row = {"status": "52", "status_code": "live", "minute": 52,

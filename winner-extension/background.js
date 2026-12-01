@@ -8,7 +8,7 @@ let deliveringMarkets=false;
 let tokenRefreshPromise=null;
 async function readState(){const x=await chrome.storage.local.get(STORE_KEY);return {...DEFAULTS,...(x[STORE_KEY]||{})};}
 async function writeState(s){s.lastSeenAt=new Date().toLocaleTimeString("he-IL");await chrome.storage.local.set({[STORE_KEY]:s});}
-function key(m){return \`\${m.winner_event_id||""}|\${m.kickoff}|\${m.home_team}|\${m.away_team}\`;}
+function key(m){return `${m.winner_event_id||""}|${m.kickoff}|${m.home_team}|${m.away_team}`;}
 
 function isAllowedMarket(m){
   if(![240,1100].includes(Number(m?.sId)))return false;
@@ -48,17 +48,17 @@ async function deliverPending(force=false){
     if(s.inFlightRequestId && Date.now()-Number(s.inFlightAt||0)<30000)return;
     if(!force && Date.now()-Number(s.lastAttemptAt||0)<60000)return;
     if(s.inFlightRequestId){s.inFlightRequestId=null;s.inFlightAt=0;s.inFlightMatches=[];}
-    const requestId=\`\${Date.now()}-\${crypto.randomUUID()}\`;
+    const requestId=`${Date.now()}-${crypto.randomUUID()}`;
     const batch=s.pendingMatches.map(m=>({...m}));
     s.inFlightRequestId=requestId;s.inFlightAt=Date.now();s.lastAttemptAt=Date.now();s.inFlightMatches=batch;s.sent+=batch.length;
-    s.lastStatus=\`מעדכן \${batch.length} משחקים חדשים או משתנים ב־Supabase...\`;await writeState(s);
+    s.lastStatus=`מעדכן ${batch.length} משחקים חדשים או משתנים ב־Supabase...`;await writeState(s);
     try{
       const accessToken=await getValidAccessToken(s);
       if(!accessToken) throw new Error("אין התחברות פעילה שמורה. פתח את האפליקציה והתחבר פעם אחת.");
       await handleSupabaseImport({requestId,accessToken,matches:batch});
     }catch(err){
       s.inFlightRequestId=null;s.inFlightAt=0;s.inFlightMatches=[];
-      s.lastStatus=\`לא ניתן לסנכרן ל־Supabase: \${String(err?.message||err)}. המשחקים נשמרו לניסיון הבא.\`;await writeState(s);
+      s.lastStatus=`לא ניתן לסנכרן ל־Supabase: ${String(err?.message||err)}. המשחקים נשמרו לניסיון הבא.`;await writeState(s);
     }
   }finally{delivering=false;}
 }
@@ -73,12 +73,12 @@ async function getValidAccessToken(s){
     const active=latest.session||session;
     if(!active?.refreshToken) return null;
     if(active.accessToken && Number(active.expiresAt||0)>Date.now()+120000) return active.accessToken;
-    const response=await fetch(\`\${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token\`,{
+    const response=await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`,{
       method:"POST",headers:{"Content-Type":"application/json","apikey":SUPABASE_ANON_KEY},
       body:JSON.stringify({refresh_token:active.refreshToken})
     });
     const body=await response.json().catch(()=>({}));
-    if(!response.ok || !body.access_token || !body.refresh_token) throw new Error(body.message||\`רענון התחברות נכשל (HTTP \${response.status})\`);
+    if(!response.ok || !body.access_token || !body.refresh_token) throw new Error(body.message||`רענון התחברות נכשל (HTTP ${response.status})`);
     const next={refreshToken:body.refresh_token,accessToken:body.access_token,expiresAt:Date.now()+Number(body.expires_in||3600)*1000};
     const fresh=await readState();fresh.session=next;await writeState(fresh);
     return next.accessToken;
@@ -93,17 +93,17 @@ async function handleSupabaseImport(msg){
   if(!msg.accessToken||!Array.isArray(msg.matches)){
     await handleImportResult({requestId:msg.requestId,ok:false,updated:0,error:"חסרים פרטי התחברות או נתוני משחקים."});return;
   }
-  s.lastStatus=\`מתבצעת פנייה ישירה ל־Supabase עבור \${msg.matches.length} משחקים...\`;await writeState(s);
+  s.lastStatus=`מתבצעת פנייה ישירה ל־Supabase עבור ${msg.matches.length} משחקים...`;await writeState(s);
   try{
-    const response=await fetch(\`\${SUPABASE_URL}/rest/v1/rpc/import_winner_odds\`,{
+    const response=await fetch(`${SUPABASE_URL}/rest/v1/rpc/import_winner_odds`,{
       method:"POST",
-      headers:{"Content-Type":"application/json","apikey":SUPABASE_ANON_KEY,"Authorization":\`Bearer \${msg.accessToken}\`},
+      headers:{"Content-Type":"application/json","apikey":SUPABASE_ANON_KEY,"Authorization":`Bearer ${msg.accessToken}`},
       body:JSON.stringify({p_matches:msg.matches})
     });
     const body=await response.text();
     let data;try{data=JSON.parse(body);}catch(_){data={raw:body};}
     if(!response.ok){
-      await handleImportResult({requestId:msg.requestId,ok:false,updated:0,error:\`HTTP \${response.status}: \${data?.message||data?.error_description||data?.hint||body||"שגיאת שרת"}\`,httpStatus:response.status});
+      await handleImportResult({requestId:msg.requestId,ok:false,updated:0,error:`HTTP ${response.status}: ${data?.message||data?.error_description||data?.hint||body||"שגיאת שרת"}`,httpStatus:response.status});
       return;
     }
     await handleImportResult({requestId:msg.requestId,ok:true,updated:Number(data?.updated??data?.[0]?.updated??0),processed:Number(data?.processed??msg.matches.length),received:Number(data?.received??msg.matches.length),unmatchedSamples:Array.isArray(data?.unmatched_samples)?data.unmatched_samples:null,httpStatus:response.status});
@@ -126,14 +126,14 @@ async function deliverMarkets(force=false){
     let saved=0;
     for(let i=0;i<batch.length;i+=100){
       const chunk=batch.slice(i,i+100);
-      const response=await fetch(\`\${SUPABASE_URL}/rest/v1/rpc/import_winner_markets\`,{
+      const response=await fetch(`${SUPABASE_URL}/rest/v1/rpc/import_winner_markets`,{
         method:"POST",
-        headers:{"Content-Type":"application/json","apikey":SUPABASE_ANON_KEY,"Authorization":\`Bearer \${accessToken}\`},
+        headers:{"Content-Type":"application/json","apikey":SUPABASE_ANON_KEY,"Authorization":`Bearer ${accessToken}`},
         body:JSON.stringify({p_markets:chunk})
       });
       const body=await response.text();
       let data;try{data=JSON.parse(body);}catch(_){data={raw:body};}
-      if(!response.ok)throw new Error(\`HTTP \${response.status}: \${data?.message||data?.hint||body||"שגיאת שרת"}\`);
+      if(!response.ok)throw new Error(`HTTP ${response.status}: ${data?.message||data?.hint||body||"שגיאת שרת"}`);
       saved+=Number(data?.saved??0);
     }
     const fresh=await readState();
@@ -141,11 +141,11 @@ async function deliverMarkets(force=false){
     fresh.pendingMarkets=(fresh.pendingMarkets||[]).filter(x=>!sentIds.has(String(x.mId)));
     fresh.marketsSent=Number(fresh.marketsSent||0)+batch.length;
     fresh.marketsUpdated=Number(fresh.marketsUpdated||0)+saved;
-    fresh.lastStatus=\`סונכרנו \${saved} שווקי הימור מ-Winner. \${fresh.pendingMarkets.length} שווקים ממתינים.\`;
+    fresh.lastStatus=`סונכרנו ${saved} שווקי הימור מ-Winner. ${fresh.pendingMarkets.length} שווקים ממתינים.`;
     await writeState(fresh);
   }catch(err){
     const fresh=await readState();
-    fresh.lastStatus=\`שגיאה בסנכרון שווקי הימור: \${String(err?.message||err)}. הנתונים נשמרו לניסיון חוזר.\`;
+    fresh.lastStatus=`שגיאה בסנכרון שווקי הימור: ${String(err?.message||err)}. הנתונים נשמרו לניסיון חוזר.`;
     await writeState(fresh);
   }finally{deliveringMarkets=false;}
 }
@@ -157,15 +157,15 @@ async function handleImportResult(msg){
   s.inFlightRequestId=null;s.inFlightAt=0;s.inFlightMatches=[];
   s.lastHttpStatus=msg.httpStatus??null;
   if(!msg.ok){
-    s.lastStatus=\`Supabase לא אישר את העדכון: \${msg.error||"שגיאה לא ידועה"}. \${s.pendingMatches.length} משחקים נשמרו לניסיון חוזר.\`;
+    s.lastStatus=`Supabase לא אישר את העדכון: ${msg.error||"שגיאה לא ידועה"}. ${s.pendingMatches.length} משחקים נשמרו לניסיון חוזר.`;
     await writeState(s);return;
   }
   const updated=Math.max(0,Number(msg.updated||0));s.updated+=updated;
   if(updated>=batch.length){
     s.pausedNoMatch=false;
-    const sentKeys=new Set(batch.map(m=>\`\${key(m)}|\${m.home_odds}|\${m.draw_odds}|\${m.away_odds}\`));
-    s.pendingMatches=s.pendingMatches.filter(m=>!sentKeys.has(\`\${key(m)}|\${m.home_odds}|\${m.draw_odds}|\${m.away_odds}\`));
-    s.lastStatus=\`Supabase אישר עדכון של \${updated} משחקים. \${s.pendingMatches.length} משחקים נוספים ממתינים.\`;
+    const sentKeys=new Set(batch.map(m=>`${key(m)}|${m.home_odds}|${m.draw_odds}|${m.away_odds}`));
+    s.pendingMatches=s.pendingMatches.filter(m=>!sentKeys.has(`${key(m)}|${m.home_odds}|${m.draw_odds}|${m.away_odds}`));
+    s.lastStatus=`Supabase אישר עדכון של ${updated} משחקים. ${s.pendingMatches.length} משחקים נוספים ממתינים.`;
   }else if(Array.isArray(msg.unmatchedSamples)){
     const unmatchedKeys=new Set(msg.unmatchedSamples.map(key));
     const sentByKey=new Map(batch.map(m=>[key(m),m]));
@@ -176,10 +176,10 @@ async function handleImportResult(msg){
       return !unchanged||unmatchedKeys.has(key(m));
     });
     s.pausedNoMatch=s.pendingMatches.length>0;
-    s.lastStatus=\`Supabase עדכן \${updated} משחקים; \${msg.unmatchedSamples.length} משחקים לא הותאמו ונשארו בתור לבדיקה. \${s.pendingMatches.length} משחקים ממתינים.\`;
+    s.lastStatus=`Supabase עדכן ${updated} משחקים; ${msg.unmatchedSamples.length} משחקים לא הותאמו ונשארו בתור לבדיקה. ${s.pendingMatches.length} משחקים ממתינים.`;
   }else{
     s.pausedNoMatch=true;
-    s.lastStatus=\`Supabase קיבל \${Number(msg.processed||batch.length)} משחקים והחזיר HTTP \${msg.httpStatus||200}, אך עדכן \${updated} בלבד. עצרתי ניסיונות חוזרים כדי לא להציף את השרת. יש לבדוק התאמת שמות/שעות וסטטוס upcoming. הנתונים נשמרו.\`;
+    s.lastStatus=`Supabase קיבל ${Number(msg.processed||batch.length)} משחקים והחזיר HTTP ${msg.httpStatus||200}, אך עדכן ${updated} בלבד. עצרתי ניסיונות חוזרים כדי לא להציף את השרת. יש לבדוק התאמת שמות/שעות וסטטוס upcoming. הנתונים נשמרו.`;
   }
   await writeState(s);
   if(updated>=batch.length&&s.pendingMatches.length)deliverPending(true);
@@ -191,7 +191,7 @@ async function processMessage(msg,sender,sendResponse){
   if(["APP_SESSION_UPDATE","APP_SESSION_CLEAR"].includes(msg?.type)&&!fromApp)return;
   if(["WINNER_DIAGNOSTIC","WINNER_CAPTURE_STATS","WINNER_ODDS","WINNER_MARKETS"].includes(msg?.type)&&!fromWinner)return;
   if(msg?.type==="WINNER_DIAGNOSTIC"){const s=await readState();s.lastStatus=msg.status||s.lastStatus;await writeState(s);return;}
-  if(msg?.type==="WINNER_CAPTURE_STATS"){const s=await readState();s.captured=Number(msg.complete||0);s.lastStatus=\`Winner החזיר \${msg.marketRows} שווקים; זוהו \${s.captured} משחקי 1X2 מלאים.\`;await writeState(s);return;}
+  if(msg?.type==="WINNER_CAPTURE_STATS"){const s=await readState();s.captured=Number(msg.complete||0);s.lastStatus=`Winner החזיר ${msg.marketRows} שווקים; זוהו ${s.captured} משחקי 1X2 מלאים.`;await writeState(s);return;}
   if(msg?.type==="WINNER_ODDS"){
     const s=await readState();
     const known= new Map((s.knownMatches||[]).map(x=>[key(x),x]));
@@ -209,9 +209,9 @@ async function processMessage(msg,sender,sendResponse){
     if(changed.length){
       const merged=merge(s.pendingMatches,changed);s.pendingMatches=merged.matches;s.pausedNoMatch=false;
       s.lastChangeAt=s.lastScanAt;
-      s.lastStatus=\`נמצאו \${changed.length} משחקים חדשים או שינויים ביחסים. \${s.pendingMatches.length} ממתינים להעברה.\`;
+      s.lastStatus=`נמצאו ${changed.length} משחקים חדשים או שינויים ביחסים. ${s.pendingMatches.length} ממתינים להעברה.`;
     } else {
-      s.lastStatus=\`הסריקה הסתיימה: לא נמצאו משחקים חדשים או שינויים ביחסים. \${s.knownMatches.length} משחקים במעקב.\`;
+      s.lastStatus=`הסריקה הסתיימה: לא נמצאו משחקים חדשים או שינויים ביחסים. ${s.knownMatches.length} משחקים במעקב.`;
     }
     await writeState(s);
     if(changed.length) await deliverPending(true);
@@ -230,7 +230,7 @@ async function processMessage(msg,sender,sendResponse){
     }
     s.knownMarkets=[...known.values()].slice(-5000);
     s.pendingMarkets=[...pending.values()].slice(-3000);
-    s.lastStatus=changed?\`נמצאו \${changed} שווקים חדשים או שינויים ביחסים. מעביר אותם לאפליקציה...\`:\`הסריקה הסתיימה: לא נמצאו שינויים ב-\${(msg.markets||[]).length} שווקים.\`;
+    s.lastStatus=changed?`נמצאו ${changed} שווקים חדשים או שינויים ביחסים. מעביר אותם לאפליקציה...`:`הסריקה הסתיימה: לא נמצאו שינויים ב-${(msg.markets||[]).length} שווקים.`;
     await writeState(s);
     if(changed)await deliverMarkets(true);
     sendResponse?.({ok:true,changed,queued:(await readState()).pendingMarkets.length});return;
@@ -249,7 +249,7 @@ async function processMessage(msg,sender,sendResponse){
 }
 chrome.runtime.onMessage.addListener((msg,sender,sendResponse)=>{
   queue=queue.then(()=>processMessage(msg,sender,sendResponse)).catch(async err=>{
-    const s=await readState();s.lastStatus=\`שגיאת תוסף: \${String(err?.message||err)}\`;await writeState(s);sendResponse?.({ok:false,error:String(err?.message||err)});
+    const s=await readState();s.lastStatus=`שגיאת תוסף: ${String(err?.message||err)}`;await writeState(s);sendResponse?.({ok:false,error:String(err?.message||err)});
   });
   return true;
 });

@@ -304,7 +304,7 @@ begin
       and jsonb_array_length(v_unmatched_samples) < 500 then
       v_unmatched_samples := v_unmatched_samples || jsonb_build_array(jsonb_build_object(
         'winner_event_id', item->>'winner_event_id', 'winner_market_id', item->>'winner_market_id',
-        'home_team', v_home, 'away_team', v_away, 'kickoff', v_kickoff,
+        'home_team', item->>'home_team', 'away_team', item->>'away_team', 'kickoff', item->>'kickoff',
         'home_odds', v_home_odds, 'draw_odds', v_draw_odds, 'away_odds', v_away_odds,
         'home_key', v_home_key, 'away_key', v_away_key, 'candidate_count', v_candidates
       ));

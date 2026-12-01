@@ -113,7 +113,12 @@ function flag(url) {
   img.alt = "";
   img.className = "h-8 w-8 rounded-full bg-white/10 object-cover";
   img.referrerPolicy = "no-referrer";
-  if (typeof url === "string" && url.startsWith("https://")) img.src = url;
+  const fallback = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23334155'/%3E%3Cpath d='M32 12 38 25 52 27 42 37 44 51 32 44 20 51 22 37 12 27 26 25Z' fill='%2394a3b8'/%3E%3C/svg%3E";
+  img.onerror = () => {
+    img.onerror = null;
+    img.src = fallback;
+  };
+  img.src = typeof url === "string" && url.startsWith("https://") ? url : fallback;
   return img;
 }
 
@@ -2132,7 +2137,9 @@ async function refreshAdmin() {
 }
 
 async function renderStats() {
-  const root=$("personal-stats"), request=++state.statsRequest;
+  const root=$("personal-stats");
+  if (!root || !state.user) return;
+  const request=++state.statsRequest;
   root.replaceChildren();
   const loading=document.createElement("p");
   loading.className="rounded-2xl bg-panel p-6 text-center text-sm text-mist";
@@ -2257,18 +2264,23 @@ function subscribe() {
     .subscribe();
 }
 
+let authGeneration = 0;
+
 async function enterApp(session) {
   if (state.user?.id === session.user.id) return;
+  const generation=++authGeneration;
   state.user = session.user;
   state.settledBadgeInitialized = false;
   state.archiveGames = [];
   state.archiveOffset = 0;
   state.archiveHasMore = false;
-  $("auth-view").classList.add("hidden");
-  $("app-view").classList.remove("hidden");
+  $("app-view").classList.add("hidden");
+  $("auth-view").classList.remove("hidden");
   const ensured = await supabase.rpc("ensure_profile");
+  if(generation!==authGeneration || state.user?.id!==session.user.id) return;
   if (ensured.error) toast(cleanError(ensured.error), "error");
   const adminCheck = await supabase.rpc("admin_is_admin");
+  if(generation!==authGeneration || state.user?.id!==session.user.id) return;
   state.isAdmin = !adminCheck.error && adminCheck.data === true;
   $("admin-nav").classList.toggle("hidden", !state.isAdmin);
   $("admin-nav").classList.toggle("flex", state.isAdmin);
@@ -2284,12 +2296,17 @@ async function enterApp(session) {
     else toast("הצטרפת לקבוצה בהצלחה");
   }
   await refreshAll();
+  if(generation!==authGeneration || state.user?.id!==session.user.id) return;
   await refreshTournamentNotifications();
+  if(generation!==authGeneration || state.user?.id!==session.user.id) return;
   subscribe();
+  $("auth-view").classList.add("hidden");
+  $("app-view").classList.remove("hidden");
   if (!state.clock) state.clock = setInterval(() => { if (state.tab === "games") renderGames(); }, 30000);
 }
 
 function leaveApp() {
+  authGeneration++;
   if (state.channel) supabase.removeChannel(state.channel);
   if (state.clock) clearInterval(state.clock);
   state.clock = null;
@@ -2304,7 +2321,20 @@ function leaveApp() {
   state.archiveGames = [];
   state.archiveOffset = 0;
   state.archiveHasMore = false;
+  state.archiveLoading = false;
+  state.games = [];
+  state.gameMarkets = [];
+  state.bets = [];
+  state.board = [];
+  state.groups = [];
+  state.balance = 0;
+  state.selected = null;
+  state.expandedGameId = null;
+  state.expandedMarketKey = null;
+  state.adminSelectedUserId = null;
   state.isAdmin = false;
+  state.refreshing = false;
+  state.statsRequest++;
   $("admin-nav").classList.add("hidden");
   state.slip = [];
   state.slipOpen = false;
@@ -2382,6 +2412,56 @@ function roundMoney(value) {
   return Math.round(Number(value) * 100) / 100;
 }
 
+function duplicateLegKey(leg) {
+  const gameId=Number(leg?.game_id ?? leg?.gameId);
+  const marketId=leg?.market_id ?? leg?.marketId ?? null;
+  const selection=marketId
+    ? (leg?.market_selection ?? leg?.marketSelection ?? "")
+    : (leg?.bet_selection ?? leg?.selection ?? "");
+  return `${gameId}|${marketId == null ? "" : Number(marketId)}|${String(selection)}`;
+}
+
+async function loadPendingBetsForDuplicateCheck() {
+  if (!state.user) return [];
+  const rows=[];
+  const pageSize=500;
+  for(let offset=0;;offset+=pageSize) {
+    const {data,error}=await supabase.from("bets")
+      .select("id,game_id,bet_selection,market_id,market_selection,status,bet_items(game_id,bet_selection,market_id,market_selection,status)")
+      .eq("user_id",state.user.id)
+      .eq("status","pending")
+      .order("id",{ascending:false})
+      .range(offset,offset+pageSize-1);
+    if(error) throw error;
+    const page=Array.isArray(data)?data:[];
+    rows.push(...page);
+    if(page.length<pageSize) break;
+  }
+  return rows;
+}
+
+function hasDuplicateSingle(existingBets, leg) {
+  const target=duplicateLegKey(leg);
+  return existingBets.some(bet=>{
+    if(bet.status!=="pending") return false;
+    const items=Array.isArray(bet.bet_items)?bet.bet_items:[];
+    if(items.length>1) return false;
+    if(items.length===1) return duplicateLegKey(items[0])===target;
+    return duplicateLegKey(bet)===target;
+  });
+}
+
+function hasDuplicateParlay(existingBets, legs) {
+  const target=legs.map(duplicateLegKey).sort();
+  return existingBets.some(bet=>{
+    if(bet.status!=="pending") return false;
+    const items=Array.isArray(bet.bet_items)?bet.bet_items:[];
+    if(items.length!==target.length) return false;
+    const existing=items.map(duplicateLegKey).sort();
+    return existing.every((key,index)=>key===target[index]);
+  });
+}
+
 async function submitTicket(legs, amount) {
   const { data, error } = await supabase.rpc("place_parlay", {
     p_legs: legs.map((leg) => leg.marketId
@@ -2406,6 +2486,16 @@ async function placeSlip() {
   const needed = tickets.reduce((sum, ticket) => sum + ticket.amount, 0);
   if (roundMoney(needed) > state.balance) {
     toast("יתרה לא מספיקה", "error");
+    return;
+  }
+  try {
+    const pending=await loadPendingBetsForDuplicateCheck();
+    const duplicate=tickets.some(ticket=>combined
+      ? hasDuplicateParlay(pending,ticket.legs)
+      : hasDuplicateSingle(pending,ticket.legs[0]));
+    if(duplicate && !window.confirm("קיים הימור זהה לחלוטין. האם ברצונך להמשיך?")) return;
+  } catch(error) {
+    toast("לא ניתן לבדוק אם קיים הימור זהה: "+cleanError(error), "error");
     return;
   }
   state.submitting = true;
@@ -2446,6 +2536,18 @@ async function placeBet() {
   if (rounded > available) {
     toast("יתרה לא מספיקה", "error");
     return;
+  }
+  if(!state.selected.betId) {
+    try {
+      const pending=await loadPendingBetsForDuplicateCheck();
+      const leg=state.selected.marketId
+        ? {gameId:state.selected.id,marketId:state.selected.marketId,marketSelection:state.selected.marketSelection}
+        : {gameId:state.selected.id,selection:state.selected.selection};
+      if(hasDuplicateSingle(pending,leg) && !window.confirm("קיים הימור זהה לחלוטין. האם ברצונך להמשיך?")) return;
+    } catch(error) {
+      toast("לא ניתן לבדוק אם קיים הימור זהה: "+cleanError(error), "error");
+      return;
+    }
   }
   state.submitting = true;
   $("sheet-confirm").disabled = true;

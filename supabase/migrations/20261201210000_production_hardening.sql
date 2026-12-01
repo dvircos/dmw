@@ -938,6 +938,7 @@ set search_path = public
 as $$
 begin
   if new.status in ('finished','cancelled')
+    and coalesce(new.result_confirmed,false)
     and (old.status is distinct from new.status or old.result_confirmed is distinct from new.result_confirmed) then
     update public.winner_markets
     set active=false, settled_at=coalesce(settled_at,now()), updated_at=now()
@@ -958,7 +959,8 @@ set active=false, settled_at=coalesce(wm.settled_at,now()), updated_at=now()
 from public.games g
 where wm.game_id=g.id
   and wm.active=true
-  and g.status in ('finished','cancelled');
+  and g.status in ('finished','cancelled')
+  and coalesce(g.result_confirmed,false)=true;
 
 -- Provider status handlers are service-role only. Cancellation is idempotent.
 create or replace function public.sync_sportstats_cancelled(p_match_code text)

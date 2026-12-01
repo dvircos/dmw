@@ -123,38 +123,50 @@ returns trigger
 language plpgsql
 security definer
 set search_path = public, pg_temp
-as $
+as $$
 declare
   v_user_id uuid;
   v_bet_id bigint;
   v_type text;
   v_sign text;
+  v_allowed_types text[];
 begin
   if tg_table_name = 'bets' then
-    v_user_id := coalesce(new.user_id, old.user_id);
-    v_bet_id := coalesce(new.id, old.id);
     if tg_op = 'INSERT' then
+      v_user_id := new.user_id;
+      v_bet_id := new.id;
       v_type := case when new.market_id is not null then 'market_bet_stake' else 'bet_stake' end;
       v_sign := 'negative';
+      v_allowed_types := array['balance_change'];
     elsif tg_op = 'UPDATE' then
+      v_user_id := new.user_id;
+      v_bet_id := new.id;
       if new.bet_amount is distinct from old.bet_amount then
         v_type := 'bet_edit_adjustment';
+        v_sign := 'any';
       elsif new.status is distinct from old.status and new.status = 'won' then
         v_type := 'bet_win_credit';
+        v_sign := 'positive';
       elsif new.status is distinct from old.status and new.status in ('void','cancelled') then
         v_type := 'bet_refund';
+        v_sign := 'positive';
       else
-        v_type := 'balance_change';
+        perform set_config('app.transaction_type','balance_change',true);
+        perform set_config('app.transaction_reference_id','',true);
+        return new;
       end if;
-      v_sign := case when v_type in ('bet_stake','market_bet_stake') then 'negative' else 'any' end;
+      v_allowed_types := array['balance_change'];
     else
       return old;
     end if;
   else
-    select b.user_id into v_user_id from public.bets b where b.id = coalesce(new.bet_id,old.bet_id);
-    v_bet_id := coalesce(new.bet_id,old.bet_id);
+    select b.user_id into v_user_id
+    from public.bets b
+    where b.id = new.bet_id;
+    v_bet_id := new.bet_id;
     v_type := 'parlay_stake';
     v_sign := 'negative';
+    v_allowed_types := array['balance_change','bet_stake','market_bet_stake'];
   end if;
 
   perform set_config('app.transaction_type',v_type,true);
@@ -164,20 +176,22 @@ begin
     with candidate as (
       select t.id
       from public.transactions t
-      where t.user_id=v_user_id
-        and t.metadata->>'transaction_id'=txid_current()::text
-        and (v_sign<>'negative' or t.amount<0)
+      where t.user_id = v_user_id
+        and t.metadata->>'transaction_id' = txid_current()::text
+        and t.transaction_type = any(v_allowed_types)
+        and (v_sign <> 'negative' or t.amount < 0)
+        and (v_sign <> 'positive' or t.amount > 0)
       order by t.id desc
       limit 1
     )
     update public.transactions t
-    set transaction_type=v_type, reference_id=v_bet_id::text
+    set transaction_type = v_type, reference_id = v_bet_id::text
     from candidate c
-    where t.id=c.id;
+    where t.id = c.id;
   end if;
-  return coalesce(new,old);
+  return new;
 end;
-$;
+$$;
 
 drop trigger if exists bets_balance_context on public.bets;
 create trigger bets_balance_context
@@ -227,6 +241,7 @@ begin
     from public.transactions t
     where t.user_id=v_user_id
       and t.metadata->>'transaction_id'=txid_current()::text
+      and t.transaction_type='balance_change'
       and ((v_sign='negative' and t.amount<0) or (v_sign='positive' and t.amount>0))
     order by t.id desc
     limit 1

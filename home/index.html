@@ -457,4 +457,4 @@ window.addEventListener('unhandledrejection',event=>{console.error('Unhandled ho
 sb.auth.onAuthStateChange((event,session)=>{if(event==='INITIAL_SESSION')return;if(session?.user){user=session.user;setTimeout(()=>afterAuth(),0)}else if(event==='SIGNED_OUT'){user=null;clearHouseSession()}});
 try{const {data,error}=await sb.auth.getSession();if(error)throw error;if(data.session?.user){user=data.session.user;await afterAuth()}else{user=null;show('auth')}}catch(e){console.error('Session restore failed:',e);user=null;show('auth');msg('authmsg','לא הצלחנו לשחזר את ההתחברות האוטומטית: '+(e.message||'בדקו חיבור לאינטרנט ונסו לרענן.'))}
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
-</script><div class="app-version">גרסה 32 · עדכון 01.12.2026</div></body></html>
+</script><div class="app-version">גרסה 33 · עדכון 01.12.2026</div></body></html>

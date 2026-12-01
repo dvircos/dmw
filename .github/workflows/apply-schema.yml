@@ -1,4 +1,4 @@
-name: Apply database schema
+name: Apply additive database migration
 
 on:
   workflow_dispatch:
@@ -9,7 +9,7 @@ permissions:
 jobs:
   apply:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -17,8 +17,9 @@ jobs:
           python-version: "3.12"
       - name: Install database client
         run: pip install psycopg2-binary requests pynacl
-      - name: Apply schema.sql
+      - name: Apply reviewed production-hardening migration
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-        run: python -c "import os, deploy_agent; deploy_agent.apply_schema(os.environ['SUPABASE_URL'], os.environ['SUPABASE_DB_PASSWORD'])"
+        run: |
+          python -c "import os, deploy_agent; deploy_agent.apply_migration_file(os.environ['SUPABASE_URL'], os.environ['SUPABASE_DB_PASSWORD'], 'migration_20261201_production_hardening.sql', '20261201210000', 'production_hardening')"

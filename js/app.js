@@ -2346,6 +2346,12 @@ function leaveApp() {
   state.board = [];
   state.groups = [];
   state.balance = 0;
+  setBalance(0);
+  $("hello").textContent = "";
+  state.activeGroupId = "00000000-0000-0000-0000-000000000001";
+  state.adminSection = "home";
+  state.gameView = "active";
+  state.submitting = false;
   state.selected = null;
   state.expandedGameId = null;
   state.expandedMarketKey = null;

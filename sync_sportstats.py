@@ -632,29 +632,36 @@ class SportStatsSync:
             if allowed is not True:
                 log.warning("Daily provider quota reached; stopping fixture import before another request.")
                 break
-            rows = self.fetch_league(code, start, end)
+            try:
+                rows = self.fetch_league(code, start, end)
+            except Exception:
+                log.exception("Fixture sync failed for league %s; continuing with remaining leagues", code)
+                continue
             for raw in rows:
-                match = parse_match(raw, league)
-                if not match:
-                    continue
-                home, away = match["home_name"], match["away_name"]
-                result = self.rpc({
-                    "p_match_code": match["code"],
-                    "p_league_code": match["league_code"],
-                    "p_league_name": match["league_name"],
-                    "p_home_team_code": match["home_code"],
-                    "p_away_team_code": match["away_code"],
-                    "p_api_home_name": home,
-                    "p_api_away_name": away,
-                    "p_home_team": team_display(home, match["home_code"]),
-                    "p_away_team": team_display(away, match["away_code"]),
-                    "p_home_flag": team_logo_url(raw.get("home_team") or {}, home, match["home_code"]),
-                    "p_away_flag": team_logo_url(raw.get("away_team") or {}, away, match["away_code"]),
-                    "p_match_time": match["kickoff"],
-                    "p_round_name": f"{label}|{match['league_name']}",
-                }, purpose=f"שמירת משחק בלוח · {team_display(home)} נגד {team_display(away)}")
-                imported += 1
-                log.info("Fixture %s (%s): %s", match["code"], label, result)
+                try:
+                    match = parse_match(raw, league)
+                    if not match:
+                        continue
+                    home, away = match["home_name"], match["away_name"]
+                    result = self.rpc({
+                        "p_match_code": match["code"],
+                        "p_league_code": match["league_code"],
+                        "p_league_name": match["league_name"],
+                        "p_home_team_code": match["home_code"],
+                        "p_away_team_code": match["away_code"],
+                        "p_api_home_name": home,
+                        "p_api_away_name": away,
+                        "p_home_team": team_display(home, match["home_code"]),
+                        "p_away_team": team_display(away, match["away_code"]),
+                        "p_home_flag": team_logo_url(raw.get("home_team") or {}, home, match["home_code"]),
+                        "p_away_flag": team_logo_url(raw.get("away_team") or {}, away, match["away_code"]),
+                        "p_match_time": match["kickoff"],
+                        "p_round_name": f"{label}|{match['league_name']}",
+                    }, purpose=f"שמירת משחק בלוח · {team_display(home, match['home_code'])} נגד {team_display(away, match['away_code'])}")
+                    imported += 1
+                    log.info("Fixture %s (%s): %s", match["code"], label, result)
+                except Exception:
+                    log.exception("Fixture row failed in league %s; continuing", code)
         log.info("Fixture import complete: %s fixtures, %s provider requests", imported, self.api_calls)
         return imported
 
@@ -682,10 +689,16 @@ class SportStatsSync:
         )
         if response.status_code >= 300:
             raise RuntimeError(f"Could not load pending SportStatsAPI games: HTTP {response.status_code}: {response.text[:300]}")
-        rows = response.json()
+        try:
+            rows = response.json()
+        except (ValueError, requests.exceptions.JSONDecodeError) as exc:
+            raise RuntimeError("Invalid JSON from Supabase games endpoint") from exc
         if not isinstance(rows, list):
             raise RuntimeError("Unexpected Supabase games response")
-        return rows
+        valid_rows = [row for row in rows if isinstance(row, dict)]
+        if len(valid_rows) != len(rows):
+            log.warning("Supabase returned %s malformed pending-game rows; ignored them", len(rows) - len(valid_rows))
+        return valid_rows
 
     @staticmethod
     def live_score(row: dict[str, Any]) -> tuple[int, int, int | None, str] | None:
@@ -779,8 +792,14 @@ class SportStatsSync:
             if allowed is not True:
                 log.warning("Daily provider quota reached; stopping before another SportStatsAPI request.")
                 break
-            rows = self.fetch_league(league_code, start, end)
+            try:
+                rows = self.fetch_league(league_code, start, end)
+            except Exception:
+                log.exception("Result sync failed for league %s; continuing with remaining leagues", league_code)
+                continue
             for row in rows:
+                if not isinstance(row, dict):
+                    continue
                 match_code = str(row.get("code") or "").strip()
                 if match_code not in by_code:
                     continue
